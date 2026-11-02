@@ -8,6 +8,7 @@ require 'app/controller/AuthController.php';
 require 'app/controller/AdminController.php';
 require 'app/controller/SalesmanController.php';
 require 'app/controller/UserController.php';
+require 'app/controller/GuestController.php';
 /**
  * list of every page that exists, if login page requested
  * run login() method inside AuthController
@@ -18,6 +19,7 @@ $routes = [
     'admin'    => ['AdminController', 'dashboard'],
     'salesman' => ['SalesmanController', 'dashboard'],
     'user'     => ['UserController', 'dashboard'],
+    'guest' => ['GuestController', 'dashboard'],
     'register' => ['AuthController', 'register'],
 ];
 
