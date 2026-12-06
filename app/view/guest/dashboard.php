@@ -6,7 +6,7 @@
 </head>
 <body>
     <div class="card">
-        <h1>Welcome, guest</h1>
+        <h1>Welcome, <?= htmlspecialchars($_SESSION["role"]) ?></h1>
         <p>Hello guest</p>
         <a href="index.php?route=logout">Log out</a>
     </div>
