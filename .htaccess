@@ -1,9 +1,9 @@
 Options -Indexes
 
 RewriteEngine On
-RewriteRule ^(?:app|doc|migrations|tests|postman)(?:/|$) - [F,L]
+RewriteRule ^(?:app|doc|migrations|postman)(?:/|$) - [F,L]
 RewriteRule (^|/)\. - [F,L]
-RewriteRule ^(?:script\.sql|README\.md|GATES\.md|router\.php)$ - [F,L]
+RewriteRule ^(?:script\.sql|router\.php)$ - [F,L]
 RewriteRule ^api/v1(?:/|$) index.php [QSA,L]
 
 <FilesMatch "\.(?:ini|sql|sh|py|log)$">
