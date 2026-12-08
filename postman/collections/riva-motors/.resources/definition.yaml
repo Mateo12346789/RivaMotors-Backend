@@ -1,0 +1,18 @@
+{
+  "$kind": "collection",
+  "name": "Riva Motors v1 API",
+  "description": "Public contract checks. Run against an isolated backend. Checkout uses simulated cards and never persists a sale.",
+  "variables": {
+    "base_url": "http://localhost:8000",
+    "car_slug": "volkswagen-golf-2022"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "scripts": [
+    {
+      "type": "http:afterResponse",
+      "code": "pm.test('JSON response', () => pm.response.to.be.json);\npm.test('Public CORS', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql('*'));\npm.test('No session cookie', () => pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false));"
+    }
+  ]
+}

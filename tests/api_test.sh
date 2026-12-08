@@ -41,6 +41,16 @@ CAR='{"brand":"TestBrand","model":"T1","production_year":2020,"mileage":15000,"t
 request POST car/create -H 'Content-Type: application/json' -d "$CAR"
 expect 201 "salesman creates car"
 CAR_ID=$(json .data.id)
+CAR_SLUG=$(json .data.slug)
+request POST "car/update&id=$CAR_ID" -H 'Content-Type: application/json' -d "${CAR/\"Test car\"/\"Test car\",\"equipment\":[\"Lane assist\"],\"colour\":\"Silver\",\"previous_owners\":1}"
+expect 200 "salesman updates API metadata"
+request POST "car/update&id=$CAR_ID" -H 'Content-Type: application/json' -d "$CAR"
+expect 200 "existing update payload still works"
+[ "$(json .data.equipment)" == '["Lane assist"]' ] && echo "ok   omitted equipment is preserved" || { echo "FAIL equipment preservation"; FAILED=1; }
+[ "$(json .data.colour)" == "Silver" ] && echo "ok   omitted colour is preserved" || { echo "FAIL colour preservation"; FAILED=1; }
+[ "$(json .data.slug)" == "$CAR_SLUG" ] && echo "ok   slug is stable" || { echo "FAIL stable slug"; FAILED=1; }
+request POST "car/update&id=$CAR_ID" -H 'Content-Type: application/json' -d "${CAR/\"Test car\"/\"Test car\",\"equipment\":\"bad\"}"
+expect 422 "equipment must be an array"
 request POST car/create -H 'Content-Type: application/json' -d '{"brand":"X"}'
 expect 422 "car with missing fields"
 request POST car/create -H 'Content-Type: application/json' -d "${CAR/15000/-5}"

@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/cars/{{car_slug}}/finance.json",
+  "order": 5000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\npm.test('Finance calculation', () => { const q=pm.response.json().data; const r=.069/12; pm.expect(q.monthly_payment).to.eql(Math.round(q.loan_amount*r/(1-Math.pow(1+r,-q.months)))); pm.expect(q.total_payable).to.eql(q.deposit+q.monthly_payment*q.months); pm.expect(q.representative_example).to.eql(true); });"
+    }
+  ]
+}

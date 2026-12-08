@@ -1,4 +1,4 @@
-CREATE DATABASE IF NOT EXISTS car_dealership;
+CREATE DATABASE IF NOT EXISTS car_dealership CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE car_dealership;
 
 CREATE TABLE IF NOT EXISTS Roles (
@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS RolePermissions (
 
 CREATE TABLE IF NOT EXISTS Cars (
     id              INT AUTO_INCREMENT PRIMARY KEY,
+    slug            VARCHAR(180) UNIQUE,
     brand           VARCHAR(50)    NOT NULL,
     model           VARCHAR(50)    NOT NULL,
     production_year INT            NOT NULL,
@@ -57,6 +58,14 @@ CREATE TABLE IF NOT EXISTS Cars (
     price           DECIMAL(12,2)  NOT NULL,
     description     TEXT           NOT NULL,
     vin             VARCHAR(17) UNIQUE,
+    variant         VARCHAR(100),
+    colour          VARCHAR(100),
+    engine          VARCHAR(100),
+    drivetrain      VARCHAR(100),
+    previous_owners INT,
+    consumption     VARCHAR(100),
+    equipment       JSON,
+    cutout_url      VARCHAR(500),
     status          VARCHAR(30)    NOT NULL DEFAULT 'available', -- available, reserved, sold
     salesman_id     INT,
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

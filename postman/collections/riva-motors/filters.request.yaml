@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/filters.json",
+  "order": 7000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\npm.test('Filter counts', () => { const b=pm.response.json(); ['makes','body','fuel','gearbox','condition'].forEach(k => pm.expect(b.data[k].reduce((n,x)=>n+x.count,0)).to.eql(b.meta.cars_for_sale)); });"
+    }
+  ]
+}

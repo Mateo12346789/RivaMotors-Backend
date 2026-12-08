@@ -38,8 +38,14 @@ class Controller{
 
     // request body, sent as JSON or as normal form data
     protected function input(){
-        $data = json_decode(file_get_contents('php://input'), true);
-        return is_array($data) ? $data : $_POST;
+        if (stripos($_SERVER['CONTENT_TYPE'] ?? '', 'application/json') === 0) {
+            $data = json_decode(file_get_contents('php://input'));
+            if (!is_object($data)) {
+                $this->error('Send a valid JSON object', 422);
+            }
+            return (array) $data;
+        }
+        return $_POST;
     }
 
     // id of the record the route works on, e.g. index.php?route=car&id=5
@@ -62,7 +68,7 @@ class Controller{
 
     protected function requireFields($data, $fields){
         foreach ($fields as $field) {
-            if (!isset($data[$field]) || $data[$field] === '') {
+            if (!isset($data[$field]) || !is_scalar($data[$field]) || (is_string($data[$field]) && trim($data[$field]) === '')) {
                 $this->error("Field '$field' is required", 422);
             }
         }

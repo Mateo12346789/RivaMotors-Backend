@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/index.json",
+  "order": 1000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\npm.test('API index', () => { const b=pm.response.json(); pm.expect(b.version).to.eql('1.0.0'); pm.expect(b.endpoints).to.have.lengthOf(7); });"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 <?php
-session_start();
+date_default_timezone_set('UTC');
 
 require 'app/model/Model.php';
 require 'app/controller/Controller.php';
@@ -17,15 +17,31 @@ require 'app/controller/CarController.php';
 require 'app/controller/AdditionController.php';
 require 'app/controller/FavoriteController.php';
 require 'app/controller/SaleController.php';
+require 'app/controller/ApiController.php';
+
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$apiPath = preg_match('#/api/v1(?:/|$)#', $path, $match, PREG_OFFSET_CAPTURE)
+    ? substr($path, $match[0][1]) : null;
 
 // any error nobody caught ends up here: log it and send a JSON error instead of a PHP error page
-set_exception_handler(function ($e) {
+set_exception_handler(function ($e) use ($apiPath) {
+    if ($apiPath !== null) {
+        error_log($e);
+        (new ApiController())->fail('server_error', 'Something went wrong on the server.', 500);
+    }
     if ($e instanceof PDOException && $e->getCode() == '23000') { // MySQL: duplicate value or row still used by another table
         (new Controller())->error('This conflicts with existing data (duplicate value, or the record is still in use)', 409);
     }
     error_log($e); // goes to /Applications/MAMP/logs/php_error.log
     (new Controller())->error('Something went wrong on the server', 500);
 });
+
+if ($apiPath !== null) {
+    (new ApiController())->dispatch($apiPath);
+    exit;
+}
+
+session_start();
 
 /**
  * list of every page that exists, if login page requested

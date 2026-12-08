@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/cars/missing-contract-test-car.json",
+  "order": 12000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 404', () => pm.response.to.have.status(404));\npm.test('Missing car error', () => pm.expect(pm.response.json().error.code).to.eql('car_not_found'));"
+    }
+  ]
+}

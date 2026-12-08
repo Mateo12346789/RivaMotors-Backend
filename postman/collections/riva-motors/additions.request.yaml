@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/additions.json",
+  "order": 6000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\npm.test('Catalogue metadata', () => { const b=pm.response.json(); pm.expect(b.meta.total).to.eql(b.data.length); b.data.forEach(a => pm.expect(a.price.vat_included).to.eql(true)); });"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/cars.json?sort=invalid",
+  "order": 10000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 422', () => pm.response.to.have.status(422));\npm.test('Invalid query details', () => { const e=pm.response.json().error; pm.expect(e.code).to.eql('invalid_query'); pm.expect(e.details).to.have.property('sort'); });"
+    }
+  ],
+  "queryParams": {
+    "sort": "invalid"
+  }
+}

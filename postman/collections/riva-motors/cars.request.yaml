@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/cars.json",
+  "order": 2000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\nconst b=pm.response.json();\npm.test('List metadata', () => { pm.expect(b.meta.total).to.eql(b.data.length); pm.expect(b.meta.sort).to.eql('newest'); });\npm.test('Integer EUR prices and public stock', () => b.data.forEach(c => { pm.expect(Number.isInteger(c.price.amount)).to.eql(true); pm.expect(c.price.currency).to.eql('EUR'); pm.expect(['available','reserved']).to.include(c.status); }));\nconst available=b.data.find(c => c.status==='available');\npm.test('Available stock for checkout checks', () => pm.expect(available).to.be.an('object'));\nif (available) pm.collectionVariables.set('car_slug', available.slug);"
+    }
+  ]
+}

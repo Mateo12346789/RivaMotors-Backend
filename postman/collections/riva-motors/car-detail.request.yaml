@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/cars/{{car_slug}}.json",
+  "order": 3000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\npm.test('Details and finance', () => { const c=pm.response.json().data; pm.expect(c).to.include.all.keys('equipment','salesperson','additions','finance_example'); pm.expect(c.images.gallery).to.be.an('array'); });"
+    }
+  ]
+}

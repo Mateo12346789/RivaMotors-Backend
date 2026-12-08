@@ -33,7 +33,7 @@ class CarController extends Controller{
         $this->requirePermission('manage_cars');
         $car = $this->ownedCar($this->id());
         $carModel = new CarModel();
-        $carModel->update($car['id'], $this->carInput());
+        $carModel->update($car['id'], $this->carInput($car));
         $this->json($carModel->find($car['id']));
     }
 
@@ -118,25 +118,63 @@ class CarController extends Controller{
     }
 
     // checks the request body and returns exactly the fields CarModel needs
-    private function carInput(){
+    private function carInput($existing = []){
         $data = $this->input();
         $this->requireFields($data, ['brand', 'model', 'production_year', 'mileage', 'transmission', 'is_used',
                                      'car_category', 'engine_type', 'price', 'description']);
 
-        foreach (['production_year', 'mileage', 'horsepower', 'number_of_gears', 'price'] as $field) {
-            if (isset($data[$field]) && $data[$field] !== '' && (!is_numeric($data[$field]) || $data[$field] < 0)) {
+        foreach (['production_year', 'mileage', 'horsepower', 'number_of_gears', 'previous_owners', 'price'] as $field) {
+            if (isset($data[$field]) && $data[$field] !== '' && (!is_numeric($data[$field]) || !is_finite((float) $data[$field]) || $data[$field] < 0)) {
                 $this->error("Field '$field' must be a number 0 or higher", 422);
             }
         }
-        if (!empty($data['vin']) && strlen($data['vin']) !== 17) {
+        if (!empty($data['vin']) && (!is_string($data['vin']) || strlen($data['vin']) !== 17)) {
             $this->error('VIN must be exactly 17 characters', 422);
+        }
+        foreach (['brand' => 50, 'model' => 50, 'transmission' => 30, 'car_category' => 50, 'engine_type' => 50, 'description' => 65535] as $field => $max) {
+            if (!is_string($data[$field]) || mb_strlen($data[$field]) > $max) {
+                $this->error("Field '$field' must be text of at most $max characters", 422);
+            }
+        }
+        foreach (['production_year', 'mileage', 'horsepower', 'number_of_gears', 'previous_owners'] as $field) {
+            if (isset($data[$field]) && $data[$field] !== '' && filter_var($data[$field], FILTER_VALIDATE_INT) === false) {
+                $this->error("Field '$field' must be an integer", 422);
+            }
+        }
+        $isUsed = filter_var($data['is_used'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if ($isUsed === null) {
+            $this->error("Field 'is_used' must be a boolean", 422);
+        }
+        foreach (['variant', 'colour', 'engine', 'drivetrain', 'consumption', 'cutout_url'] as $field) {
+            if (isset($data[$field]) && (!is_string($data[$field]) || mb_strlen($data[$field]) > ($field === 'cutout_url' ? 500 : 100))) {
+                $this->error("Field '$field' is too long or is not text", 422);
+            }
+        }
+        if (!empty($data['cutout_url'])) {
+            $url = filter_var($data['cutout_url'], FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $data['cutout_url']);
+            $path = preg_match('#^(?:public/uploads|images)/[a-zA-Z0-9._/-]+$#D', $data['cutout_url']) && strpos($data['cutout_url'], '..') === false;
+            if (!$url && !$path) {
+                $this->error('Cutout must be an HTTP image URL or a path in images/ or public/uploads/', 422);
+            }
+        }
+        if (array_key_exists('equipment', $data)) {
+            if (!is_array($data['equipment']) || array_values($data['equipment']) !== $data['equipment']) {
+                $this->error('Equipment must be an array of strings', 422);
+            }
+            foreach ($data['equipment'] as $item) {
+                if (!is_string($item)) {
+                    $this->error('Equipment must be an array of strings', 422);
+                }
+            }
+            $data['equipment'] = json_encode($data['equipment'], JSON_UNESCAPED_UNICODE);
         }
 
         $car = [];
         foreach (CarModel::FIELDS as $field) {
-            $car[$field] = ($data[$field] ?? '') === '' ? null : $data[$field]; // empty optional fields are saved as NULL
+            $value = array_key_exists($field, $data) ? $data[$field] : ($existing[$field] ?? null);
+            $car[$field] = $value === '' ? null : $value;
         }
-        $car['is_used'] = filter_var($data['is_used'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0; // accepts true, "true", 1, "1"
+        $car['is_used'] = $isUsed ? 1 : 0;
         return $car;
     }
 }

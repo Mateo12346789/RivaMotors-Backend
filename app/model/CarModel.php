@@ -3,7 +3,8 @@
 class CarModel extends Model{
     // columns a salesman fills in when adding or editing a car
     const FIELDS = ['brand', 'model', 'production_year', 'mileage', 'transmission', 'horsepower', 'is_used',
-                    'car_category', 'engine_type', 'number_of_gears', 'price', 'description', 'vin'];
+                    'car_category', 'engine_type', 'number_of_gears', 'price', 'description', 'vin',
+                    'variant', 'colour', 'engine', 'drivetrain', 'previous_owners', 'consumption', 'equipment', 'cutout_url'];
 
     // filter name from the URL => SQL condition, e.g. ?route=cars&brand=BMW&max_price=30000
     const FILTERS = [
@@ -47,26 +48,22 @@ class CarModel extends Model{
     }
 
     public function create($car, $salesmanId){
+        $car = array_replace(array_fill_keys(self::FIELDS, null), $car);
         $car['salesman_id'] = $salesmanId;
-        $statement = $this->db->prepare(
-            "INSERT INTO Cars (brand, model, production_year, mileage, transmission, horsepower, is_used,
-                               car_category, engine_type, number_of_gears, price, description, vin, salesman_id)
-             VALUES (:brand, :model, :production_year, :mileage, :transmission, :horsepower, :is_used,
-                     :car_category, :engine_type, :number_of_gears, :price, :description, :vin, :salesman_id)"
-        );
+        $columns = array_merge(self::FIELDS, ['salesman_id']);
+        $statement = $this->db->prepare('INSERT INTO Cars (' . implode(', ', $columns) . ') VALUES (:' . implode(', :', $columns) . ')');
         $statement->execute($car);
-        return $this->db->lastInsertId();
+        $id = $this->db->lastInsertId();
+        $name = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $car['brand'] . '-' . $car['model'] . '-' . $car['production_year']);
+        $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-') . '-' . $id;
+        $this->db->prepare('UPDATE Cars SET slug = ? WHERE id = ?')->execute([$slug, $id]);
+        return $id;
     }
 
     public function update($id, $car){
         $car['id'] = $id;
-        $statement = $this->db->prepare(
-            "UPDATE Cars SET brand = :brand, model = :model, production_year = :production_year, mileage = :mileage,
-                             transmission = :transmission, horsepower = :horsepower, is_used = :is_used,
-                             car_category = :car_category, engine_type = :engine_type, number_of_gears = :number_of_gears,
-                             price = :price, description = :description, vin = :vin
-             WHERE id = :id"
-        );
+        $columns = array_map(function ($field) { return "$field = :$field"; }, self::FIELDS);
+        $statement = $this->db->prepare('UPDATE Cars SET ' . implode(', ', $columns) . ' WHERE id = :id');
         $statement->execute($car);
     }
 
@@ -123,5 +120,51 @@ class CarModel extends Model{
             $statement->execute([$carId, $additionId]);
         }
         $this->db->commit();
+    }
+
+    public function findBySlug($slug){
+        $statement = $this->db->prepare('SELECT Cars.*,
+            (SELECT image_url FROM CarImages WHERE car_id = Cars.id ORDER BY is_primary DESC, id LIMIT 1) AS primary_image
+            FROM Cars WHERE slug = ?');
+        $statement->execute([$slug]);
+        return $statement->fetch();
+    }
+
+    public function publicStock($filters, $sort, $status){
+        $sql = 'SELECT Cars.*,
+                (SELECT image_url FROM CarImages WHERE car_id = Cars.id ORDER BY is_primary DESC, id LIMIT 1) AS primary_image
+                FROM Cars WHERE 1 = 1';
+        $params = [];
+        if ($status === 'for_sale') {
+            $sql .= " AND status IN ('available', 'reserved')";
+        } elseif ($status !== 'all') {
+            $sql .= ' AND status = ?';
+            $params[] = $status;
+        }
+        $conditions = [
+            'brand' => 'LOWER(brand) = LOWER(?)', 'body' => "CASE WHEN car_category = 'sedan' THEN 'saloon' ELSE car_category END = ?",
+            'gearbox' => 'transmission = ?', 'condition' => 'is_used = ?',
+            'min_price' => 'ROUND(price) >= ?', 'max_price' => 'ROUND(price) <= ?', 'max_mileage' => 'mileage <= ?',
+            'year_from' => 'production_year >= ?',
+        ];
+        foreach ($conditions as $key => $condition) {
+            if (isset($filters[$key])) {
+                $sql .= ' AND ' . $condition;
+                $params[] = $key === 'condition' ? ($filters[$key] === 'used' ? 1 : 0) : $filters[$key];
+            }
+        }
+        if (isset($filters['fuel'])) {
+            $fuels = explode(',', $filters['fuel']);
+            $sql .= ' AND engine_type IN (' . implode(',', array_fill(0, count($fuels), '?')) . ')';
+            $params = array_merge($params, $fuels);
+        }
+        $orders = ['newest' => 'created_at DESC', 'price_asc' => 'price ASC', 'price_desc' => 'price DESC',
+                   'mileage_asc' => 'mileage ASC', 'year_desc' => 'production_year DESC'];
+        $statement = $this->db->prepare($sql . ' ORDER BY ' . $orders[$sort] . ', id DESC');
+        foreach ($params as $index => $value) {
+            $statement->bindValue($index + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $statement->execute();
+        return $statement->fetchAll();
     }
 }

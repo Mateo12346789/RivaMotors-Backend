@@ -1,0 +1,12 @@
+{
+  "$kind": "http-request",
+  "method": "GET",
+  "url": "{{base_url}}/api/v1/cars/{{car_slug}}/additions.json",
+  "order": 4000,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 200', () => pm.response.to.have.status(200));\npm.test('Per-car extras', () => { const b=pm.response.json(); pm.expect(b.meta.car).to.eql(pm.collectionVariables.get('car_slug')); pm.expect(b.meta.total).to.eql(b.data.length); });"
+    }
+  ]
+}
