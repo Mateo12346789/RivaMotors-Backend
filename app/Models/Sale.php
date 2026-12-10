@@ -1,7 +1,11 @@
 <?php
 namespace App\Models;
-class Sale extends \Illuminate\Database\Eloquent\Model {
- protected $table = 'Sales';
- protected $guarded = [];
- public $timestamps = false;
+
+use Illuminate\Database\Eloquent\Model;
+
+// a reservation or purchase of a car (table Sales)
+class Sale extends Model {
+    protected $table = 'Sales';
+    protected $guarded = [];      // every column may be filled with create()/update()
+    public $timestamps = false;   // the tables have no Laravel created_at/updated_at pair
 }

@@ -1,41 +1,41 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
-use stdClass;
+
+use App\Repositories\AdditionRepository;
 
 // Extras that can be bought with a car. Anyone sees the active ones, admins manage them (manage_additions).
 class AdditionController extends Controller{
     // GET /api/v1/additions.json, every extra that is for sale
     public function index(){
-        $data = array_map([$this, 'addition'], (new AdditionModel())->all(true));
+        $data = array_map([$this, 'addition'], (new AdditionRepository())->all(true));
         $this->respond(['data' => $data, 'meta' => ['total' => count($data)]]);
     }
 
     // GET /api/v1/additions/all.json, also the extras that are switched off
     public function all(){
         $this->requirePermission('manage_additions');
-        $data = array_map([$this, 'format'], (new AdditionModel())->all(false));
+        $data = array_map([$this, 'format'], (new AdditionRepository())->all(false));
         $this->respond(['data' => $data, 'meta' => ['total' => count($data)]]);
     }
 
     // POST /api/v1/additions {"name", "description", "price", "is_active"}
     public function create(){
         $this->requirePermission('manage_additions');
-        $additionModel = new AdditionModel();
-        $id = $additionModel->create($this->additionInput());
-        $this->respond(['data' => $this->format($additionModel->find($id))], 201);
+        $additionRepository = new AdditionRepository();
+        $id = $additionRepository->create($this->additionInput());
+        $this->respond(['data' => $this->format($additionRepository->find($id))], 201);
     }
 
     // POST /api/v1/additions/{id}/update, send "is_active": false to hide an extra
     // (there is no delete: old sales point to their extras)
     public function update($id){
         $this->requirePermission('manage_additions');
-        $additionModel = new AdditionModel();
-        if (!$additionModel->find($id)) {
+        $additionRepository = new AdditionRepository();
+        if (!$additionRepository->find($id)) {
             $this->fail('not_found', 'Addition not found.', 404);
         }
-        $additionModel->update($id, $this->additionInput());
-        $this->respond(['data' => $this->format($additionModel->find($id))]);
+        $additionRepository->update($id, $this->additionInput());
+        $this->respond(['data' => $this->format($additionRepository->find($id))]);
     }
 
     private function format($addition){

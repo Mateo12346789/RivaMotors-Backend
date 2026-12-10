@@ -52,7 +52,7 @@ class DealershipTest extends TestCase {
     $this->withToken($token)->postJson('/api/v1/cars/'.$car['id'].'/additions',['addition_ids'=>[$addition]])->assertOk()->assertJsonPath('data.0.name','Warranty');
  }
  public function test_documentation_covers_every_api_route(){
-    $spec=json_decode(file_get_contents(public_path('openapi.json')),true,512,JSON_THROW_ON_ERROR);
+    $spec=json_decode(file_get_contents(public_path('api/openapi.yaml')),true,512,JSON_THROW_ON_ERROR);
     foreach(\Illuminate\Support\Facades\Route::getRoutes() as $route){if(str_starts_with($route->uri(),'api/'))foreach(array_diff($route->methods(),['HEAD']) as $method)$this->assertArrayHasKey(strtolower($method),$spec['paths']['/'.$route->uri()]);}
     $this->get('/api-docs')->assertOk();
  }

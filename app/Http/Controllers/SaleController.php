@@ -1,10 +1,11 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
+
+use App\Repositories\{CarRepository, SaleRepository};
 use stdClass;
 
-// Public checkout accepts a buyer snapshot without authentication. Reading/managing
-// saved sales remains protected; older account-linked sales keep their access rules.
+// Sales. Anyone can buy without an account (checkout, from the API documentation); the buyer's details
+// are saved with the sale. Staff look at sales and complete or cancel them; older sales linked to an account stay visible to that buyer.
 class SaleController extends Controller{
     const DECLINED_CARD = '4000000000000002'; // test card that is always declined
 
@@ -23,7 +24,7 @@ class SaleController extends Controller{
         if ($car['status'] !== 'available') {
             $this->fail('car_unavailable', $car['status'] === 'sold' ? 'This car has already been sold.' : 'This car is already reserved by another customer.', 409);
         }
-        $offered = array_column((new CarModel())->additions($car['id']), null, 'id');
+        $offered = array_column((new CarRepository())->additions($car['id']), null, 'id');
         $ids = array_values(array_unique($data->additions ?? []));
         $notOffered = array_values(array_diff($ids, array_keys($offered)));
         if ($notOffered) {
@@ -39,12 +40,12 @@ class SaleController extends Controller{
 
         // 5. save the sale; false when another buyer reserved the car a moment ago
         $additions = array_map(function ($id) use ($offered) { return $offered[$id]; }, $ids);
-        $saleModel = new SaleModel();
-        $saleId = $saleModel->create($car, (array) $data->buyer, $additions, 'pi_' . bin2hex(random_bytes(10)));
+        $saleRepository = new SaleRepository();
+        $saleId = $saleRepository->create($car, (array) $data->buyer, $additions, 'pi_' . bin2hex(random_bytes(10)));
         if (!$saleId) {
             $this->fail('car_unavailable', 'This car is already reserved by another customer.', 409);
         }
-        $sale = $this->format($saleModel->find($saleId));
+        $sale = $this->format($saleRepository->find($saleId));
         $sale['card'] = ['brand' => match ($card[0]) { '4' => 'visa', '2', '5' => 'mastercard', default => 'unknown' }, 'last4' => substr($card, -4)];
         $this->responseHeaders['Location'] = $this->base . '/api/v1/sales/' . $sale['id'] . '.json';
         $this->respond(['data' => $sale], 201);
@@ -53,13 +54,13 @@ class SaleController extends Controller{
     // GET /api/v1/sales.json: admins see every sale, salesmen the sales of their cars, buyers their purchases
     public function index(){
         $user = $this->requireUser();
-        $saleModel = new SaleModel();
+        $saleRepository = new SaleRepository();
         if ($this->can($user, 'manage_all_cars')) {
-            $sales = $saleModel->all();
+            $sales = $saleRepository->all();
         } elseif ($this->can($user, 'manage_cars')) {
-            $sales = $saleModel->all('salesman_id', $user['id']);
+            $sales = $saleRepository->all('salesman_id', $user['id']);
         } elseif ($this->can($user, 'buy_cars')) {
-            $sales = $saleModel->all('buyer_id', $user['id']);
+            $sales = $saleRepository->all('buyer_id', $user['id']);
         } else {
             $this->fail('forbidden', 'You are not allowed to do this.', 403);
         }
@@ -78,9 +79,9 @@ class SaleController extends Controller{
         if ($sale['status'] !== 'requested') {
             $this->fail('conflict', 'Only requested sales can be completed.', 409);
         }
-        $saleModel = new SaleModel();
-        $saleModel->complete($sale);
-        $this->respond(['data' => $this->format($saleModel->find($sale['id']))]);
+        $saleRepository = new SaleRepository();
+        $saleRepository->complete($sale);
+        $this->respond(['data' => $this->format($saleRepository->find($sale['id']))]);
     }
 
     // POST /api/v1/sales/{order}/cancel, the car becomes available again
@@ -89,15 +90,15 @@ class SaleController extends Controller{
         if ($sale['status'] !== 'requested') {
             $this->fail('conflict', 'Only requested sales can be cancelled.', 409);
         }
-        $saleModel = new SaleModel();
-        $saleModel->cancel($sale);
-        $this->respond(['data' => $this->format($saleModel->find($sale['id']))]);
+        $saleRepository = new SaleRepository();
+        $saleRepository->cancel($sale);
+        $this->respond(['data' => $this->format($saleRepository->find($sale['id']))]);
     }
 
     // the sale from the URL, if the logged-in user is its buyer, the car's salesman or an admin
     private function allowedSale($order){
         $user = $this->requireUser();
-        $sale = (new SaleModel())->find((int) substr($order, 8)); // RM-2026-00014 → 14
+        $sale = (new SaleRepository())->find((int) substr($order, 8)); // RM-2026-00014 → 14
         if (!$sale || $this->orderNumber($sale) !== $order) {
             $this->fail('not_found', 'Sale not found.', 404);
         }
@@ -117,7 +118,7 @@ class SaleController extends Controller{
     // a sale in the format of the API documentation
     private function format($sale){
         $additions = [];
-        foreach ((new SaleModel())->additions($sale['id']) as $addition) {
+        foreach ((new SaleRepository())->additions($sale['id']) as $addition) {
             $additions[] = [
                 'addition_id' => (int) $addition['id'],
                 'name' => $addition['name'],
@@ -131,7 +132,7 @@ class SaleController extends Controller{
             'payment_status' => $sale['payment_status'],
             'payment_reference' => $sale['payment_reference'],
             'requested_at' => date(DATE_ATOM, strtotime($sale['requested_at'] . ' UTC')),
-            'car' => $this->summary((new CarModel())->find($sale['car_id'])),
+            'car' => $this->summary((new CarRepository())->find($sale['car_id'])),
             'buyer' => ['first_name' => $sale['buyer_first_name'], 'last_name' => $sale['buyer_last_name'],
                         'email' => $sale['buyer_email'], 'phone' => $sale['buyer_phone']],
             'salesperson' => $this->salesperson($sale),
@@ -144,7 +145,7 @@ class SaleController extends Controller{
         ];
     }
 
-    // every problem in the body, like ['car' => ['Use the car slug.'], 'payment.cvc' => […]]
+    // every problem in the body, like ['car' => ['Use the car slug.'], 'security code' => […]]
     private function bodyErrors($data){
         $errors = [];
         if (!isset($data->car) || !is_string($data->car) || !preg_match('/^[a-z0-9-]{1,180}$/D', $data->car)) {
@@ -154,13 +155,21 @@ class SaleController extends Controller{
         if (!is_array($ids) || array_filter($ids, function ($id) { return !is_int($id) || $id < 1; })) {
             $errors['additions'] = ['Use an array of positive integer IDs.'];
         }
+        // the buyer; errors use plain field names ("first name"), as in the API documentation
         $buyer = is_object($data->buyer ?? null) ? $data->buyer : new stdClass();
-        foreach (['first_name'=>['first name',60], 'last_name'=>['last name',60], 'email'=>['email',254], 'phone'=>['phone',30]] as $field=>[$label,$max]) {
-            $value=$buyer->$field ?? null;
-            if (!is_string($value) || trim($value)==='' || mb_strlen($value)>$max) $errors[$label]=['Use nonempty text of at most '.$max.' characters.'];
+        $limits = ['first_name' => ['first name', 60], 'last_name' => ['last name', 60], 'email' => ['email', 254], 'phone' => ['phone', 30]];
+        foreach ($limits as $field => [$label, $max]) {
+            $value = $buyer->$field ?? null;
+            if (!is_string($value) || trim($value) === '' || mb_strlen($value) > $max) {
+                $errors[$label] = ['Use nonempty text of at most ' . $max . ' characters.'];
+            }
         }
-        if (!isset($errors['email']) && !filter_var($buyer->email,FILTER_VALIDATE_EMAIL)) $errors['email']=['Use a valid email address.'];
-        if (!isset($errors['phone']) && mb_strlen($buyer->phone)<8) $errors['phone']=['Use 8 to 30 characters.'];
+        if (!isset($errors['email']) && !filter_var($buyer->email, FILTER_VALIDATE_EMAIL)) {
+            $errors['email'] = ['Use a valid email address.'];
+        }
+        if (!isset($errors['phone']) && mb_strlen($buyer->phone) < 8) {
+            $errors['phone'] = ['Use 8 to 30 characters.'];
+        }
         return $errors + $this->cardErrors($data->payment ?? null);
     }
 

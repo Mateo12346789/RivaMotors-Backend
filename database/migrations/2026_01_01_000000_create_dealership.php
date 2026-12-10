@@ -16,7 +16,6 @@ return new class extends Migration {
             $table->string('email', 150)->unique();
             $table->string('password_hash', 255);
             $table->string('phone', 30)->nullable();
-            $table->char('api_token', 64)->nullable()->unique();
             $table->timestamp('created_at')->useCurrent();
             $table->foreign('role_id')->references('id')->on('Roles');
         });
@@ -28,10 +27,7 @@ return new class extends Migration {
         if (!Schema::hasTable('RolePermissions')) Schema::create('RolePermissions', function (Blueprint $table) {
             $table->integer('role_id');
             $table->integer('permission_id');
-            $table->primary(array (
-  0 => 'role_id',
-  1 => 'permission_id',
-));
+            $table->primary(['role_id', 'permission_id']);
             $table->foreign('role_id')->references('id')->on('Roles')->onDelete('cascade');
             $table->foreign('permission_id')->references('id')->on('Permissions')->onDelete('cascade');
         });
@@ -87,10 +83,7 @@ return new class extends Migration {
         if (!Schema::hasTable('CarAdditions')) Schema::create('CarAdditions', function (Blueprint $table) {
             $table->integer('car_id');
             $table->integer('addition_id');
-            $table->primary(array (
-  0 => 'car_id',
-  1 => 'addition_id',
-));
+            $table->primary(['car_id', 'addition_id']);
             $table->foreign('car_id')->references('id')->on('Cars')->onDelete('cascade');
             $table->foreign('addition_id')->references('id')->on('Additions')->onDelete('cascade');
         });
@@ -98,10 +91,7 @@ return new class extends Migration {
             $table->integer('user_id');
             $table->integer('car_id');
             $table->timestamp('created_at')->useCurrent();
-            $table->primary(array (
-  0 => 'user_id',
-  1 => 'car_id',
-));
+            $table->primary(['user_id', 'car_id']);
             $table->foreign('user_id')->references('id')->on('Users')->onDelete('cascade');
             $table->foreign('car_id')->references('id')->on('Cars')->onDelete('cascade');
         });
@@ -125,10 +115,7 @@ return new class extends Migration {
             $table->integer('sale_id');
             $table->integer('addition_id');
             $table->decimal('price_at_purchase', 10, 2);
-            $table->primary(array (
-  0 => 'sale_id',
-  1 => 'addition_id',
-));
+            $table->primary(['sale_id', 'addition_id']);
             $table->foreign('sale_id')->references('id')->on('Sales')->onDelete('cascade');
             $table->foreign('addition_id')->references('id')->on('Additions');
         });

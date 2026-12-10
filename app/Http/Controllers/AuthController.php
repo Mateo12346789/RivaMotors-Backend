@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
-use stdClass;
+
+use App\Repositories\UserRepository;
 
 // Accounts: register, log in, log out. Logging in gives a token that the frontend sends back
 // as "Authorization: Bearer <token>" (see Controller::requireUser()). Buyers, salesmen and admins all log in here.
@@ -28,11 +28,11 @@ class AuthController extends Controller{
             $this->fail('validation_failed', 'Some fields are missing or not valid.', 422, $errors);
         }
 
-        $userModel = new UserModel();
-        if (!$userModel->register(trim($data->first_name), trim($data->last_name), $data->email, $data->password, 'user', trim($data->phone))) {
+        $userRepository = new UserRepository();
+        if (!$userRepository->register(trim($data->first_name), trim($data->last_name), $data->email, $data->password, 'user', trim($data->phone))) {
             $this->fail('email_taken', 'That email is already registered.', 409);
         }
-        $this->loggedIn($userModel->findByEmail($data->email)['id'], 201);
+        $this->loggedIn($userRepository->findByEmail($data->email), 201);
     }
 
     // POST /api/v1/login {"email", "password"}
@@ -40,28 +40,25 @@ class AuthController extends Controller{
         $data = $this->body();
         $user = false;
         if (is_string($data->email ?? null) && is_string($data->password ?? null)) {
-            $user = (new UserModel())->login($data->email, $data->password);
+            $user = (new UserRepository())->login($data->email, $data->password);
         }
         if (!$user) {
             $this->fail('invalid_credentials', 'Wrong email or password.', 401);
         }
-        $this->loggedIn($user['id'], 200);
+        $this->loggedIn($user, 200);
     }
 
     // POST /api/v1/logout with the token: the token stops working
     public function logout(){
-        $user = $this->requireUser();
-        (new UserModel())->deleteToken($user['id']);
+        $this->requireUser();
+        (new UserRepository())->deleteToken();
         $this->respond(['data' => ['message' => 'Logged out.']]);
     }
 
     // a new token and the account, the answer of register and login
-    private function loggedIn($id, $status){
-        $userModel = new UserModel();
-        $token = $userModel->createToken($id);
-        $user = $userModel->findByToken($token);
+    private function loggedIn($user, $status){
         $this->respond(['data' => [
-            'token' => $token,
+            'token' => (new UserRepository())->createToken($user['id']),
             'user' => [
                 'id' => (int) $user['id'],
                 'first_name' => $user['first_name'],

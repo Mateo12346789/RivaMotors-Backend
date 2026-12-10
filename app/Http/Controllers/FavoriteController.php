@@ -1,14 +1,14 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
-use stdClass;
+
+use App\Repositories\FavoriteRepository;
 
 // A buyer's saved cars (manage_favorites). Cars are named by their slug, like everywhere in the API.
 class FavoriteController extends Controller{
     // GET /api/v1/favorites.json
     public function index(){
         $user = $this->requirePermission('manage_favorites');
-        $cars = (new FavoriteModel())->all($user['id']);
+        $cars = (new FavoriteRepository())->all($user['id']);
         $this->respond(['data' => array_map([$this, 'summary'], $cars), 'meta' => ['total' => count($cars)]]);
     }
 
@@ -16,7 +16,7 @@ class FavoriteController extends Controller{
     public function add($slug){
         $user = $this->requirePermission('manage_favorites');
         $car = $this->findCar($slug);
-        (new FavoriteModel())->add($user['id'], $car['id']);
+        (new FavoriteRepository())->add($user['id'], $car['id']);
         $this->respond(['data' => ['message' => 'Car added to favorites.']], 201);
     }
 
@@ -24,7 +24,7 @@ class FavoriteController extends Controller{
     public function remove($slug){
         $user = $this->requirePermission('manage_favorites');
         $car = $this->findCar($slug);
-        (new FavoriteModel())->remove($user['id'], $car['id']);
+        (new FavoriteRepository())->remove($user['id'], $car['id']);
         $this->respond(['data' => ['message' => 'Car removed from favorites.']]);
     }
 }

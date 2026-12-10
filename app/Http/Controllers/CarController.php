@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
-use stdClass;
+
+use App\Repositories\CarRepository;
 
 // Cars. Anyone can look at them (the endpoints from the API documentation),
 // salesmen add and change their own cars, admins every car.
@@ -12,9 +12,9 @@ class CarController extends Controller{
     public function index(){
         $filters = $this->query([
             'brand' => null, // null: any text
-            'body' => CarModel::BODIES,
-            'fuel' => CarModel::FUELS,
-            'gearbox' => CarModel::GEARBOXES,
+            'body' => CarRepository::BODIES,
+            'fuel' => CarRepository::FUELS,
+            'gearbox' => CarRepository::GEARBOXES,
             'condition' => ['new', 'used'],
             'status' => ['for_sale', 'available', 'reserved', 'sold', 'all'],
             'sort' => self::SORTS,
@@ -27,7 +27,7 @@ class CarController extends Controller{
         $status = $filters['status'] ?? 'for_sale';
         unset($filters['sort'], $filters['status']);
 
-        $cars = (new CarModel())->publicStock($filters, $sort, $status);
+        $cars = (new CarRepository())->publicStock($filters, $sort, $status);
         $this->respond([
             'data' => array_map([$this, 'summary'], $cars),
             'meta' => ['total' => count($cars), 'sort' => $sort, 'filters' => (object) $filters, 'status' => $status],
@@ -59,15 +59,15 @@ class CarController extends Controller{
 
     // GET /api/v1/filters.json, the values a search form can offer and how many cars for sale have each
     public function filters(){
-        $carModel = new CarModel();
-        $stats = $carModel->forSaleStats();
+        $carRepository = new CarRepository();
+        $stats = $carRepository->forSaleStats();
         $this->respond([
             'data' => [
-                'makes' => $this->options($carModel->countForSale('brand')),
-                'body' => $this->options($carModel->countForSale('car_category'), CarModel::BODIES),
-                'fuel' => $this->options($carModel->countForSale('engine_type'), CarModel::FUELS),
-                'gearbox' => $this->options($carModel->countForSale('transmission')),
-                'condition' => $this->options($carModel->countForSale("IF(is_used, 'used', 'new')"), ['used', 'new']),
+                'makes' => $this->options($carRepository->countForSale('brand')),
+                'body' => $this->options($carRepository->countForSale('car_category'), CarRepository::BODIES),
+                'fuel' => $this->options($carRepository->countForSale('engine_type'), CarRepository::FUELS),
+                'gearbox' => $this->options($carRepository->countForSale('transmission')),
+                'condition' => $this->options($carRepository->countForSale('condition'), ['used', 'new']),
                 'price' => ['min' => $this->number($stats['min_price']), 'max' => $this->number($stats['max_price']), 'currency' => 'EUR'],
                 'production_year' => ['min' => $this->number($stats['min_year']), 'max' => $this->number($stats['max_year'])],
                 'sort' => self::SORTS,
@@ -79,25 +79,25 @@ class CarController extends Controller{
     // POST /api/v1/cars, the logged-in salesman becomes the car's salesman
     public function create(){
         $user = $this->requirePermission('manage_cars');
-        $carModel = new CarModel();
-        $id = $carModel->create($this->carInput(), $user['id']);
-        $this->detail($carModel->find($id), 201);
+        $carRepository = new CarRepository();
+        $id = $carRepository->create($this->carInput(), $user['id']);
+        $this->detail($carRepository->find($id), 201);
     }
 
     // POST /api/v1/cars/{id}/update, fields you don't send keep their value
     public function update($id){
         $car = $this->ownedCar($id);
-        $carModel = new CarModel();
-        $carModel->update($car['id'], $this->carInput($car));
-        $this->detail($carModel->find($car['id']));
+        $carRepository = new CarRepository();
+        $carRepository->update($car['id'], $this->carInput($car));
+        $this->detail($carRepository->find($car['id']));
     }
 
     // POST /api/v1/cars/{id}/delete, fails with 409 when the car has sales
     public function delete($id){
         $car = $this->ownedCar($id);
-        $carModel = new CarModel();
-        $images = $carModel->images($car['id']);
-        $carModel->delete($car['id']);
+        $carRepository = new CarRepository();
+        $images = $carRepository->images($car['id']);
+        $carRepository->delete($car['id']);
         foreach ($images as $image) {
             $this->deleteUpload($image['image_url']);
         }
@@ -112,16 +112,16 @@ class CarController extends Controller{
             $this->invalid('addition_ids', 'Use an array of addition IDs.');
         }
         validator(['addition_ids'=>$ids], ['addition_ids'=>'array','addition_ids.*'=>'integer|min:1|distinct'])->validate();
-        (new CarModel())->setAdditions($car['id'], $ids);
+        (new CarRepository())->setAdditions($car['id'], $ids);
         $this->respond(['data' => $this->offeredAdditions($car['id'])]);
     }
 
     // everything about one car, as in GET /api/v1/cars/{slug}.json
     private function detail($car, $status = 200){
-        $carModel = new CarModel();
+        $carRepository = new CarRepository();
         $data = $this->summary($car);
         $data['images']['gallery'] = [];
-        foreach ($carModel->images($car['id']) as $image) {
+        foreach ($carRepository->images($car['id']) as $image) {
             $data['images']['gallery'][] = $this->imageUrl($image['image_url']);
         }
         foreach (['vin', 'engine', 'drivetrain', 'consumption', 'description'] as $field) {
@@ -131,7 +131,7 @@ class CarController extends Controller{
         }
         $data['number_of_gears'] = (int) $car['number_of_gears'];
         $data['previous_owners'] = (int) $car['previous_owners'];
-        $data['equipment'] = $carModel->equipment($car['id']);
+        $data['equipment'] = $carRepository->equipment($car['id']);
         $data['salesperson'] = $this->salesperson($car);
         $data['additions'] = $this->offeredAdditions($car['id']);
         $data['finance_example'] = $this->quote($data['price']['amount']);
@@ -139,7 +139,7 @@ class CarController extends Controller{
     }
 
     private function offeredAdditions($carId){
-        return array_map([$this, 'addition'], (new CarModel())->additions($carId));
+        return array_map([$this, 'addition'], (new CarRepository())->additions($carId));
     }
 
     // checks ?name=value against $rules and returns the values; any problem → 422 listing every problem
@@ -193,7 +193,7 @@ class CarController extends Controller{
         return $value === null ? null : (int) round($value);
     }
 
-    // checks the request body and returns exactly the fields CarModel needs; $existing = the car before an update
+    // checks the request body and returns exactly the fields CarRepository needs; $existing = the car before an update
     private function carInput($existing = []){
         $data = (array) $this->body() + $existing;
         $this->requireFields($data, ['brand', 'model', 'production_year', 'mileage', 'transmission', 'is_used',
@@ -207,7 +207,7 @@ class CarController extends Controller{
         if (!is_numeric($data['price']) || $data['price'] < 0) {
             $this->invalid('price', "Field 'price' must be a number 0 or higher.");
         }
-        foreach (['transmission' => CarModel::GEARBOXES, 'engine_type' => CarModel::FUELS, 'car_category' => CarModel::BODIES] as $field => $allowed) {
+        foreach (['transmission' => CarRepository::GEARBOXES, 'engine_type' => CarRepository::FUELS, 'car_category' => CarRepository::BODIES] as $field => $allowed) {
             if (!in_array($data[$field], $allowed, true)) { // only the values the API documentation knows
                 $this->invalid($field, "Field '$field' must be one of: " . implode(', ', $allowed) . '.');
             }
@@ -238,7 +238,7 @@ class CarController extends Controller{
         }
 
         $car = [];
-        foreach (CarModel::FIELDS as $field) {
+        foreach (CarRepository::FIELDS as $field) {
             $car[$field] = ($data[$field] ?? '') === '' ? null : $data[$field];
         }
         $car['is_used'] = $isUsed ? 1 : 0;

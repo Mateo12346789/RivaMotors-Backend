@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
-use stdClass;
+
+use App\Repositories\UserRepository;
 
 // User accounts, for admins (manage_users). Buyers make their own account with POST /api/v1/register.
 class UserController extends Controller{
@@ -14,7 +14,7 @@ class UserController extends Controller{
             $user['id'] = (int) $user['id'];
             $user['created_at'] = date(DATE_ATOM, strtotime($user['created_at'] . ' UTC'));
             return $user;
-        }, (new UserModel())->all());
+        }, (new UserRepository())->all());
         $this->respond(['data' => $users, 'meta' => ['total' => count($users)]]);
     }
 
@@ -34,41 +34,41 @@ class UserController extends Controller{
         }
         $phone = is_string($data['phone'] ?? null) && trim($data['phone']) !== '' ? trim($data['phone']) : null;
 
-        $userModel = new UserModel();
-        if (!$userModel->register($data['first_name'], $data['last_name'], $data['email'], $data['password'], $data['role'], $phone)) {
+        $userRepository = new UserRepository();
+        if (!$userRepository->register($data['first_name'], $data['last_name'], $data['email'], $data['password'], $data['role'], $phone)) {
             $this->fail('email_taken', 'That email is already registered.', 409);
         }
-        $this->respond(['data' => ['message' => 'User created.', 'id' => (int) $userModel->findByEmail($data['email'])['id']]], 201);
+        $this->respond(['data' => ['message' => 'User created.', 'id' => (int) $userRepository->findByEmail($data['email'])['id']]], 201);
     }
 
     // POST /api/v1/users/{id}/role {"role": "salesman"}
     public function changeRole($id){
-        $userModel = $this->otherUser($id);
+        $userRepository = $this->otherUser($id);
         $role = $this->body()->role ?? '';
         if (!in_array($role, self::ROLES, true)) {
             $this->invalid('role', 'Use one of: ' . implode(', ', self::ROLES) . '.');
         }
-        $userModel->changeRole($id, $role);
+        $userRepository->changeRole($id, $role);
         $this->respond(['data' => ['message' => 'Role changed.']]);
     }
 
     // POST /api/v1/users/{id}/delete, fails with 409 when the user has bought a car
     public function delete($id){
-        $userModel = $this->otherUser($id);
-        $userModel->delete($id);
+        $userRepository = $this->otherUser($id);
+        $userRepository->delete($id);
         $this->respond(['data' => ['message' => 'User deleted.']]);
     }
 
     // the user from the URL; admins can't change their own account here, so they can't lock themselves out
     private function otherUser($id){
         $admin = $this->requirePermission('manage_users');
-        $userModel = new UserModel();
-        if (!$userModel->find($id)) {
+        $userRepository = new UserRepository();
+        if (!$userRepository->find($id)) {
             $this->fail('not_found', 'User not found.', 404);
         }
         if ($id == $admin['id']) {
             $this->fail('forbidden', 'You cannot change your own account here.', 403);
         }
-        return $userModel;
+        return $userRepository;
     }
 }

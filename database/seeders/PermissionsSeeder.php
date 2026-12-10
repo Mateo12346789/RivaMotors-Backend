@@ -1,11 +1,26 @@
 <?php
 namespace Database\Seeders;
+
+use App\Models\{Role, Permission};
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use App\Models\{Role,Permission};
+
+// The roles and what each may do (Roles, Permissions, RolePermissions). Safe to run again.
 class PermissionsSeeder extends Seeder {
- public function run(): void {
-    $rules=['guest'=>['view_cars'],'user'=>['view_cars','manage_favorites','buy_cars'],'salesman'=>['view_cars','manage_cars'],'admin'=>['view_cars','manage_favorites','buy_cars','manage_cars','manage_all_cars','manage_additions','manage_users']];
-    foreach($rules as $name=>$permissions){$role=Role::firstOrCreate(['name'=>$name]);foreach($permissions as $name){$permission=Permission::firstOrCreate(['name'=>$name]);DB::table('RolePermissions')->insertOrIgnore(['role_id'=>$role->id,'permission_id'=>$permission->id]);}}
- }
+    const ROLES = [
+        'guest' => ['view_cars'],
+        'user' => ['view_cars', 'manage_favorites', 'buy_cars'],
+        'salesman' => ['view_cars', 'manage_cars'],
+        'admin' => ['view_cars', 'manage_favorites', 'buy_cars', 'manage_cars', 'manage_all_cars', 'manage_additions', 'manage_users'],
+    ];
+
+    public function run(): void {
+        foreach (self::ROLES as $roleName => $permissions) {
+            $role = Role::firstOrCreate(['name' => $roleName]);
+            foreach ($permissions as $permissionName) {
+                $permission = Permission::firstOrCreate(['name' => $permissionName]);
+                DB::table('RolePermissions')->insertOrIgnore(['role_id' => $role->id, 'permission_id' => $permission->id]);
+            }
+        }
+    }
 }

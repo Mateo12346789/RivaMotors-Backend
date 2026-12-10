@@ -1,24 +1,20 @@
 <?php
 namespace App\Http\Controllers;
-use App\Repositories\{CarModel,UserModel,SaleModel,AdditionModel,FavoriteModel};
-use stdClass;
+
+use App\Repositories\{CarRepository, UserRepository};
 
 // Parent of every controller. Everything here is shared: the answer format of the API documentation,
 // the login by token, permission checks, and a car in the format the documentation describes.
 class Controller{
-    protected $base;    // this backend's address, for links to itself
-    protected $website; // the frontend's live site, for car pages and photos
+    protected $base;    // this backend's address, for links to itself (uploaded photos, sales)
+    protected $website; // the frontend's live site: car pages, sample photos and "self" links (see config/dealership.php)
+    protected $responseHeaders = []; // extra headers for the answer, like Location
 
-    protected $responseHeaders = [];
     public function __construct(){
         $this->base = rtrim(config('dealership.api_url'), '/');
         $this->website = rtrim(config('dealership.website_url'), '/');
     }
-    protected function deleteUpload($path){
-        if (preg_match('#^public/uploads/[a-zA-Z0-9._-]+$#D', $path)) {
-            @unlink(public_path(substr($path, 7)));
-        }
-    }
+
     // GET /api/v1/index.json
     public function info(){
         $this->respond([
@@ -71,7 +67,7 @@ class Controller{
         $user = request()->user('sanctum');
         if (!$user) $this->fail('unauthenticated', 'Log in or register first.', 401);
         request()->attributes->set('actor_id', $user->id);
-        return (new UserModel())->publicUser($user);
+        return (new UserRepository())->publicUser($user);
     }
     // the logged-in user, if their role has $permission (RolePermissions table)
     protected function requirePermission($permission){
@@ -83,11 +79,11 @@ class Controller{
     }
 
     protected function can($user, $permission){
-        return (new UserModel())->hasPermission($user['role'], $permission);
+        return (new UserRepository())->hasPermission($user['role'], $permission);
     }
 
     protected function findCar($slug){
-        $car = (new CarModel())->findBySlug($slug);
+        $car = (new CarRepository())->findBySlug($slug);
         if (!$car) {
             $this->fail('car_not_found', 'No car with the slug "' . $slug . '".', 404);
         }
@@ -97,7 +93,7 @@ class Controller{
     // salesmen may only change their own cars, admins every car (manage_all_cars)
     protected function ownedCar($id){
         $user = $this->requirePermission('manage_cars');
-        $car = (new CarModel())->find($id);
+        $car = (new CarRepository())->find($id);
         if (!$car) {
             $this->fail('not_found', 'Car not found.', 404);
         }
@@ -135,8 +131,8 @@ class Controller{
             'listed_at' => date(DATE_ATOM, strtotime($car['created_at'] . ' UTC')),
             'images' => $images,
             'links' => [
-                'self' => rtrim(config('dealership.public_link_base_url'), '/') . '/api/v1/cars/' . $car['slug'] . '.json',
-                'web' => rtrim(config('dealership.public_link_base_url'), '/') . '/cars/' . $car['slug'],
+                'self' => $this->website . '/api/v1/cars/' . $car['slug'] . '.json',
+                'web' => $this->website . '/cars/' . $car['slug'],
             ],
         ];
     }
@@ -152,11 +148,21 @@ class Controller{
             return $path;
         }
         $path = ltrim($path, '/');
-        return (strpos($path, 'public/') === 0 ? $this->base : rtrim(config('dealership.public_link_base_url'), '/')) . '/' . (str_starts_with($path, 'public/') ? substr($path, 7) : $path);
+        if (str_starts_with($path, 'public/')) { // public/uploads/x.jpg is served as /uploads/x.jpg
+            return $this->base . '/' . substr($path, 7);
+        }
+        return $this->website . '/' . $path;
+    }
+
+    // removes an uploaded photo file; sample photos on the live site are left alone
+    protected function deleteUpload($path){
+        if (preg_match('#^public/uploads/[a-zA-Z0-9._-]+$#D', $path)) {
+            @unlink(public_path(substr($path, 7)));
+        }
     }
 
     protected function salesperson($car){
-        $user = $car['salesman_id'] ? (new UserModel())->find($car['salesman_id']) : false;
+        $user = $car['salesman_id'] ? (new UserRepository())->find($car['salesman_id']) : false;
         if (!$user) {
             return null;
         }
