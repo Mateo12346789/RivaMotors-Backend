@@ -4,50 +4,25 @@ class CarModel extends Model{
     // columns a salesman fills in when adding or editing a car
     const FIELDS = ['brand', 'model', 'production_year', 'mileage', 'transmission', 'horsepower', 'is_used',
                     'car_category', 'engine_type', 'number_of_gears', 'price', 'description', 'vin',
-                    'variant', 'colour', 'engine', 'drivetrain', 'previous_owners', 'consumption', 'equipment', 'cutout_url'];
+                    'variant', 'colour', 'engine', 'drivetrain', 'previous_owners', 'consumption', 'cutout_url'];
 
-    // filter name from the URL => SQL condition, e.g. ?route=cars&brand=BMW&max_price=30000
-    const FILTERS = [
-        'brand'        => 'brand = ?',
-        'model'        => 'model = ?',
-        'transmission' => 'transmission = ?',
-        'car_category' => 'car_category = ?',
-        'engine_type'  => 'engine_type = ?',
-        'is_used'      => 'is_used = ?',
-        'status'       => 'status = ?',
-        'salesman_id'  => 'salesman_id = ?',
-        'min_price'    => 'price >= ?',
-        'max_price'    => 'price <= ?',
-        'min_year'     => 'production_year >= ?',
-        'max_year'     => 'production_year <= ?',
-        'max_mileage'  => 'mileage <= ?',
-    ];
-
-    public function all($filters){
-        // primary_image = the primary image, or the first one if none is marked primary
-        $sql = "SELECT Cars.*,
-                    (SELECT image_url FROM CarImages WHERE car_id = Cars.id ORDER BY is_primary DESC, id LIMIT 1) AS primary_image
-                FROM Cars
-                WHERE 1 = 1";
-        $params = [];
-        foreach (self::FILTERS as $name => $condition) {
-            if (isset($filters[$name]) && $filters[$name] !== '') {
-                $sql .= " AND $condition";
-                $params[] = $filters[$name];
-            }
-        }
-        $statement = $this->db->prepare($sql . " ORDER BY created_at DESC");
-        $statement->execute($params);
-        return $statement->fetchAll();
-    }
+    // the only values these columns may have, from the API documentation
+    const BODIES = ['suv', 'estate', 'hatchback', 'saloon'];
+    const FUELS = ['petrol', 'diesel', 'hybrid', 'electric'];
+    const GEARBOXES = ['automatic', 'manual'];
 
     public function find($id){
-        $statement = $this->db->prepare("SELECT * FROM Cars WHERE id = ?");
+        $statement = $this->db->prepare('SELECT Cars.*,
+            (SELECT image_url FROM CarImages WHERE car_id = Cars.id ORDER BY is_primary DESC, id LIMIT 1) AS primary_image
+            FROM Cars WHERE id = ?');
         $statement->execute([$id]);
         return $statement->fetch();
     }
 
+    // $car['equipment'] (optional) is a list of names saved in CarEquipment
     public function create($car, $salesmanId){
+        $equipment = $car['equipment'] ?? null;
+        unset($car['equipment']);
         $car = array_replace(array_fill_keys(self::FIELDS, null), $car);
         $car['salesman_id'] = $salesmanId;
         $columns = array_merge(self::FIELDS, ['salesman_id']);
@@ -57,10 +32,17 @@ class CarModel extends Model{
         $name = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $car['brand'] . '-' . $car['model'] . '-' . $car['production_year']);
         $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($name)), '-') . '-' . $id;
         $this->db->prepare('UPDATE Cars SET slug = ? WHERE id = ?')->execute([$slug, $id]);
+        if ($equipment !== null) {
+            $this->setEquipment($id, $equipment);
+        }
         return $id;
     }
 
     public function update($id, $car){
+        if (isset($car['equipment'])) {
+            $this->setEquipment($id, $car['equipment']);
+        }
+        unset($car['equipment']);
         $car['id'] = $id;
         $columns = array_map(function ($field) { return "$field = :$field"; }, self::FIELDS);
         $statement = $this->db->prepare('UPDATE Cars SET ' . implode(', ', $columns) . ' WHERE id = :id');
@@ -104,7 +86,7 @@ class CarModel extends Model{
              FROM CarAdditions
              JOIN Additions ON Additions.id = CarAdditions.addition_id
              WHERE CarAdditions.car_id = ? AND Additions.is_active = 1
-             ORDER BY Additions.name"
+             ORDER BY Additions.id"
         );
         $statement->execute([$carId]);
         return $statement->fetchAll();
@@ -118,6 +100,22 @@ class CarModel extends Model{
         $statement = $this->db->prepare("INSERT IGNORE INTO CarAdditions (car_id, addition_id) SELECT ?, id FROM Additions WHERE id = ?");
         foreach ($additionIds as $additionId) {
             $statement->execute([$carId, $additionId]);
+        }
+        $this->db->commit();
+    }
+
+    public function equipment($carId){
+        $statement = $this->db->prepare("SELECT name FROM CarEquipment WHERE car_id = ? ORDER BY id");
+        $statement->execute([$carId]);
+        return $statement->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    public function setEquipment($carId, $names){
+        $this->db->beginTransaction();
+        $this->db->prepare("DELETE FROM CarEquipment WHERE car_id = ?")->execute([$carId]);
+        $statement = $this->db->prepare("INSERT INTO CarEquipment (car_id, name) VALUES (?, ?)");
+        foreach ($names as $name) {
+            $statement->execute([$carId, $name]);
         }
         $this->db->commit();
     }
@@ -142,7 +140,7 @@ class CarModel extends Model{
             $params[] = $status;
         }
         $conditions = [
-            'brand' => 'LOWER(brand) = LOWER(?)', 'body' => "CASE WHEN car_category = 'sedan' THEN 'saloon' ELSE car_category END = ?",
+            'brand' => 'LOWER(brand) = LOWER(?)', 'body' => 'car_category = ?',
             'gearbox' => 'transmission = ?', 'condition' => 'is_used = ?',
             'min_price' => 'ROUND(price) >= ?', 'max_price' => 'ROUND(price) <= ?', 'max_mileage' => 'mileage <= ?',
             'year_from' => 'production_year >= ?',
@@ -166,5 +164,23 @@ class CarModel extends Model{
         }
         $statement->execute();
         return $statement->fetchAll();
+    }
+
+    // how many cars for sale have each value, like ['diesel' => 4, 'petrol' => 4]
+    // $column comes from our own code (CarController::filters()), never from the URL
+    public function countForSale($column){
+        return $this->db->query(
+            "SELECT $column, COUNT(*) FROM Cars WHERE status IN ('available', 'reserved') GROUP BY $column"
+        )->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    // number of cars for sale and their lowest and highest price and year
+    public function forSaleStats(){
+        return $this->db->query(
+            "SELECT COUNT(*) AS cars, MIN(price) AS min_price, MAX(price) AS max_price,
+                    MIN(production_year) AS min_year, MAX(production_year) AS max_year
+             FROM Cars
+             WHERE status IN ('available', 'reserved')"
+        )->fetch();
     }
 }

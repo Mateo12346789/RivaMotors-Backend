@@ -2,7 +2,7 @@
 
 class AdditionModel extends Model{
     public function all($onlyActive){
-        $sql = "SELECT * FROM Additions" . ($onlyActive ? " WHERE is_active = 1" : "") . " ORDER BY name";
+        $sql = "SELECT * FROM Additions" . ($onlyActive ? " WHERE is_active = 1" : "") . " ORDER BY id";
         return $this->db->query($sql)->fetchAll();
     }
 

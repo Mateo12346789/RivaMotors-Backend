@@ -1,103 +1,67 @@
 <?php
 date_default_timezone_set('UTC');
+require 'app/autoloader.php';
 
-require 'app/model/Model.php';
-require 'app/controller/Controller.php';
-require 'app/model/UserModel.php';
-require 'app/model/CarModel.php';
-require 'app/model/AdditionModel.php';
-require 'app/model/FavoriteModel.php';
-require 'app/model/SaleModel.php';
-require 'app/controller/AuthController.php';
-require 'app/controller/AdminController.php';
-require 'app/controller/SalesmanController.php';
-require 'app/controller/UserController.php';
-require 'app/controller/GuestController.php';
-require 'app/controller/CarController.php';
-require 'app/controller/AdditionController.php';
-require 'app/controller/FavoriteController.php';
-require 'app/controller/SaleController.php';
-require 'app/controller/ApiController.php';
+// the part of the URL after the project folder and index.php:
+// /BackendTeam/index.php/api/v1/cars.json → /api/v1/cars.json
+// shortcut: assumes the project folder is inside the web root, true for MAMP and php -S
+$folder = substr(__DIR__, strlen(rtrim($_SERVER['DOCUMENT_ROOT'], '/')));
+$path = substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen($folder));
+$path = preg_replace('#^/index\.php#', '', $path) ?: '/';
 
-$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-$apiPath = preg_match('#/api/v1(?:/|$)#', $path, $match, PREG_OFFSET_CAPTURE)
-    ? substr($path, $match[0][1]) : null;
-
-// any error nobody caught ends up here: log it and send a JSON error instead of a PHP error page
-set_exception_handler(function ($e) use ($apiPath) {
-    if ($apiPath !== null) {
-        error_log($e);
-        (new ApiController())->fail('server_error', 'Something went wrong on the server.', 500);
-    }
+// any error nobody caught ends up here: send a JSON error instead of a PHP error page
+set_exception_handler(function ($e) {
     if ($e instanceof PDOException && $e->getCode() == '23000') { // MySQL: duplicate value or row still used by another table
-        (new Controller())->error('This conflicts with existing data (duplicate value, or the record is still in use)', 409);
+        (new Controller())->fail('conflict', 'This conflicts with existing data (duplicate value, or the record is still in use).', 409);
     }
     error_log($e); // goes to /Applications/MAMP/logs/php_error.log
-    (new Controller())->error('Something went wrong on the server', 500);
+    (new Controller())->fail('server_error', 'Something went wrong on the server.', 500);
 });
 
-if ($apiPath !== null) {
-    (new ApiController())->dispatch($apiPath);
-    exit;
-}
+Controller::headers();
+$router = new Router();
 
-session_start();
+// anyone: the endpoints from the frontend team's API documentation
+$router->get('/', 'Controller', 'info');
+$router->get('/api/v1/index.json', 'Controller', 'info');
+$router->get('/api/v1/cars.json', 'CarController', 'index');
+$router->get('/api/v1/cars/{slug}.json', 'CarController', 'show');
+$router->get('/api/v1/cars/{slug}/additions.json', 'CarController', 'additions');
+$router->get('/api/v1/cars/{slug}/finance.json', 'CarController', 'finance');
+$router->get('/api/v1/additions.json', 'AdditionController', 'index');
+$router->get('/api/v1/filters.json', 'CarController', 'filters');
 
-/**
- * list of every page that exists, if login page requested
- * run login() method inside AuthController
- * third value = request method the route needs (routes that change data only accept POST)
- */
-$routes = [
-    'login'    => ['AuthController', 'login'], // list of every page that exists
-    'logout'   => ['AuthController', 'logout'],
-    'admin'    => ['AdminController', 'dashboard'],
-    'salesman' => ['SalesmanController', 'dashboard'],
-    'user'     => ['UserController', 'dashboard'],
-    'guest' => ['GuestController', 'dashboard'],
-    'register' => ['AuthController', 'register'],
+// accounts: everyone logs in here and gets a token
+$router->post('/api/v1/register', 'AuthController', 'register');
+$router->post('/api/v1/login', 'AuthController', 'login');
+$router->post('/api/v1/logout', 'AuthController', 'logout');
 
-    // JSON routes
-    'cars'             => ['CarController', 'index'],
-    'car'              => ['CarController', 'show'],
-    'car/create'       => ['CarController', 'create', 'POST'],
-    'car/update'       => ['CarController', 'update', 'POST'],
-    'car/delete'       => ['CarController', 'delete', 'POST'],
-    'car/image/upload' => ['CarController', 'uploadImage', 'POST'],
-    'car/image/delete' => ['CarController', 'deleteImage', 'POST'],
-    'car/additions'    => ['CarController', 'setAdditions', 'POST'],
+// buyers (logged in)
+$router->post('/api/v1/sales', 'SaleController', 'create');
+$router->get('/api/v1/sales.json', 'SaleController', 'index');
+$router->get('/api/v1/sales/{order}.json', 'SaleController', 'show');
+$router->get('/api/v1/favorites.json', 'FavoriteController', 'index');
+$router->post('/api/v1/favorites/{slug}', 'FavoriteController', 'add');
+$router->post('/api/v1/favorites/{slug}/delete', 'FavoriteController', 'remove');
 
-    'additions'        => ['AdditionController', 'index'],
-    'addition/create'  => ['AdditionController', 'create', 'POST'],
-    'addition/update'  => ['AdditionController', 'update', 'POST'],
+// salesmen and admins
+$router->post('/api/v1/sales/{order}/complete', 'SaleController', 'complete');
+$router->post('/api/v1/sales/{order}/cancel', 'SaleController', 'cancel');
+$router->post('/api/v1/cars', 'CarController', 'create');
+$router->post('/api/v1/cars/{id}/update', 'CarController', 'update');
+$router->post('/api/v1/cars/{id}/delete', 'CarController', 'delete');
+$router->post('/api/v1/cars/{id}/additions', 'CarController', 'setAdditions');
+$router->get('/api/v1/cars/{id}/images.json', 'CarImageController', 'index');
+$router->post('/api/v1/cars/{id}/images', 'CarImageController', 'upload');
+$router->post('/api/v1/images/{id}/delete', 'CarImageController', 'delete');
 
-    'favorites'        => ['FavoriteController', 'index'],
-    'favorite/add'     => ['FavoriteController', 'add', 'POST'],
-    'favorite/remove'  => ['FavoriteController', 'remove', 'POST'],
+// admins
+$router->get('/api/v1/additions/all.json', 'AdditionController', 'all');
+$router->post('/api/v1/additions', 'AdditionController', 'create');
+$router->post('/api/v1/additions/{id}/update', 'AdditionController', 'update');
+$router->get('/api/v1/users.json', 'UserController', 'index');
+$router->post('/api/v1/users', 'UserController', 'create');
+$router->post('/api/v1/users/{id}/role', 'UserController', 'changeRole');
+$router->post('/api/v1/users/{id}/delete', 'UserController', 'delete');
 
-    'sales'            => ['SaleController', 'index'],
-    'sale'             => ['SaleController', 'show'],
-    'sale/create'      => ['SaleController', 'create', 'POST'],
-    'sale/complete'    => ['SaleController', 'complete', 'POST'],
-    'sale/cancel'      => ['SaleController', 'cancel', 'POST'],
-
-    'users'            => ['AdminController', 'users'],
-    'user/create'      => ['AdminController', 'createUser', 'POST'],
-    'user/role'        => ['AdminController', 'changeRole', 'POST'],
-    'user/delete'      => ['AdminController', 'deleteUser', 'POST'],
-];
-
-$route = $_GET['route'] ?? 'login'; // page that user requested
-
-if (!isset($routes[$route])) { // page not found
-    (new Controller())->error('Page not found', 404);
-}
-
-if (isset($routes[$route][2]) && $_SERVER['REQUEST_METHOD'] !== $routes[$route][2]) {
-    (new Controller())->error('This route only accepts ' . $routes[$route][2] . ' requests', 405);
-}
-
-// checks if requested page is in the list
-$controller = new $routes[$route][0]();
-$method = $routes[$route][1];
-$controller->$method();
+$router->dispatch($_SERVER['REQUEST_METHOD'], $path);

@@ -22,7 +22,7 @@ class UserModel extends Model{
         return $statement->fetch(PDO::FETCH_ASSOC);
     }
 
-    public function register($firstName, $lastName, $email, $password, $role = 'user'){
+    public function register($firstName, $lastName, $email, $password, $role = 'user', $phone = null){
     // email must not exist in db
     if ($this->findByEmail($email)) {
         return false;
@@ -31,10 +31,10 @@ class UserModel extends Model{
     $hash = password_hash($password, PASSWORD_DEFAULT); // hash
 
     $statement = $this->db->prepare( // prepare statement
-        "INSERT INTO Users (role_id, first_name, last_name, email, password_hash)
-         VALUES ((SELECT id FROM Roles WHERE name = ?), ?, ?, ?, ?)"
+        "INSERT INTO Users (role_id, first_name, last_name, email, password_hash, phone)
+         VALUES ((SELECT id FROM Roles WHERE name = ?), ?, ?, ?, ?, ?)"
     );
-    return $statement->execute([$role, $firstName, $lastName, $email, $hash]);
+    return $statement->execute([$role, $firstName, $lastName, $email, $hash, $phone]);
 }
 
     public function hasPermission($role, $permission){
@@ -59,7 +59,7 @@ class UserModel extends Model{
     }
 
     public function find($id){
-        $statement = $this->db->prepare("SELECT id, first_name, last_name, email FROM Users WHERE id = ?");
+        $statement = $this->db->prepare("SELECT id, first_name, last_name, email, phone FROM Users WHERE id = ?");
         $statement->execute([$id]);
         return $statement->fetch();
     }
@@ -71,6 +71,31 @@ class UserModel extends Model{
 
     public function delete($id){
         $statement = $this->db->prepare("DELETE FROM Users WHERE id = ?");
+        $statement->execute([$id]);
+    }
+
+    // API login: the user gets the token once, the database only keeps its hash
+    // shortcut: one token per user, so logging in on a second device logs out the first; add a tokens table if that matters
+    public function createToken($id){
+        $token = bin2hex(random_bytes(32));
+        $statement = $this->db->prepare("UPDATE Users SET api_token = ? WHERE id = ?");
+        $statement->execute([hash('sha256', $token), $id]);
+        return $token;
+    }
+
+    public function findByToken($token){
+        $statement = $this->db->prepare(
+            "SELECT Users.id, Users.first_name, Users.last_name, Users.email, Users.phone, Roles.name AS role
+             FROM Users
+             JOIN Roles ON Roles.id = Users.role_id
+             WHERE Users.api_token = ?"
+        );
+        $statement->execute([hash('sha256', $token)]);
+        return $statement->fetch();
+    }
+
+    public function deleteToken($id){
+        $statement = $this->db->prepare("UPDATE Users SET api_token = NULL WHERE id = ?");
         $statement->execute([$id]);
     }
 }

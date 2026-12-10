@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS Users (
     email         VARCHAR(150) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     phone         VARCHAR(30),
+    api_token     CHAR(64) UNIQUE, -- sha256 hash of the API login token
     created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (role_id) REFERENCES Roles(id)
 );
@@ -64,7 +65,6 @@ CREATE TABLE IF NOT EXISTS Cars (
     drivetrain      VARCHAR(100),
     previous_owners INT,
     consumption     VARCHAR(100),
-    equipment       JSON,
     cutout_url      VARCHAR(500),
     status          VARCHAR(30)    NOT NULL DEFAULT 'available', -- available, reserved, sold
     salesman_id     INT,
@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS CarImages (
     car_id     INT          NOT NULL,
     image_url  VARCHAR(500) NOT NULL,
     is_primary BOOLEAN      NOT NULL DEFAULT FALSE,
+    FOREIGN KEY (car_id) REFERENCES Cars(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS CarEquipment (
+    id     INT AUTO_INCREMENT PRIMARY KEY,
+    car_id INT          NOT NULL,
+    name   VARCHAR(100) NOT NULL,
     FOREIGN KEY (car_id) REFERENCES Cars(id) ON DELETE CASCADE
 );
 
@@ -112,8 +119,8 @@ CREATE TABLE IF NOT EXISTS Sales (
     car_id            INT           NOT NULL,
     buyer_id          INT           NOT NULL,
     salesman_id       INT,
-    status            VARCHAR(30)   NOT NULL DEFAULT 'pending', -- pending, completed, cancelled
-    payment_status    VARCHAR(30)   NOT NULL DEFAULT 'unpaid',  -- unpaid, paid
+    status            VARCHAR(30)   NOT NULL DEFAULT 'requested', -- requested, completed, cancelled
+    payment_status    VARCHAR(30)   NOT NULL DEFAULT 'pending',   -- pending, paid, failed
     requested_at      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at      TIMESTAMP NULL DEFAULT NULL,
     base_car_price    DECIMAL(12,2) NOT NULL,
@@ -149,4 +156,4 @@ JOIN Permissions ON
        (Roles.name = 'guest'    AND Permissions.name IN ('view_cars'))
     OR (Roles.name = 'user'     AND Permissions.name IN ('view_cars', 'manage_favorites', 'buy_cars'))
     OR (Roles.name = 'salesman' AND Permissions.name IN ('view_cars', 'manage_cars'))
-    OR (Roles.name = 'admin'    AND Permissions.name IN ('view_cars', 'manage_cars', 'manage_all_cars', 'manage_additions', 'manage_users'));
+    OR (Roles.name = 'admin'); -- the admin may do anything: every permission

@@ -2,7 +2,7 @@
 
 class SaleModel extends Model{
     const SELECT = "SELECT Sales.*, Cars.brand, Cars.model,
-                        Users.first_name AS buyer_first_name, Users.last_name AS buyer_last_name, Users.email AS buyer_email
+                        Users.first_name AS buyer_first_name, Users.last_name AS buyer_last_name, Users.email AS buyer_email, Users.phone AS buyer_phone
                     FROM Sales
                     JOIN Cars ON Cars.id = Sales.car_id
                     JOIN Users ON Users.id = Sales.buyer_id";
@@ -32,8 +32,9 @@ class SaleModel extends Model{
         return $statement->fetchAll();
     }
 
+    // the buyer already paid by card (simulated), so the sale starts as requested and paid
     // returns the new sale id, or false if someone else reserved the car first
-    public function create($car, $buyerId, $additions){
+    public function create($car, $buyerId, $additions, $paymentReference){
         // prices are copied into the sale so later price changes don't change old sales
         $total = round($car['price'] + array_sum(array_column($additions, 'price')), 2);
 
@@ -49,9 +50,10 @@ class SaleModel extends Model{
         }
 
         $statement = $this->db->prepare(
-            "INSERT INTO Sales (car_id, buyer_id, salesman_id, base_car_price, total_price) VALUES (?, ?, ?, ?, ?)"
+            "INSERT INTO Sales (car_id, buyer_id, salesman_id, status, payment_status, payment_reference, base_car_price, total_price)
+             VALUES (?, ?, ?, 'requested', 'paid', ?, ?, ?)"
         );
-        $statement->execute([$car['id'], $buyerId, $car['salesman_id'], $car['price'], $total]);
+        $statement->execute([$car['id'], $buyerId, $car['salesman_id'], $paymentReference, $car['price'], $total]);
         $saleId = $this->db->lastInsertId();
 
         $statement = $this->db->prepare("INSERT INTO SaleAdditions (sale_id, addition_id, price_at_purchase) VALUES (?, ?, ?)");
@@ -64,11 +66,8 @@ class SaleModel extends Model{
     }
 
     public function complete($sale){
-        $paymentReference = 'SIM-' . strtoupper(bin2hex(random_bytes(4))); // payments are simulated
         $this->db->beginTransaction();
-        $this->db->prepare(
-            "UPDATE Sales SET status = 'completed', payment_status = 'paid', completed_at = NOW(), payment_reference = ? WHERE id = ?"
-        )->execute([$paymentReference, $sale['id']]);
+        $this->db->prepare("UPDATE Sales SET status = 'completed', completed_at = NOW() WHERE id = ?")->execute([$sale['id']]);
         $this->db->prepare("UPDATE Cars SET status = 'sold' WHERE id = ?")->execute([$sale['car_id']]);
         $this->db->commit();
     }

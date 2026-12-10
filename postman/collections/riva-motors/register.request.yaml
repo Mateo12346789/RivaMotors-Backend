@@ -1,0 +1,19 @@
+{
+  "$kind": "http-request",
+  "method": "POST",
+  "url": "{{base_url}}/api/v1/register",
+  "order": 7400,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 201', () => pm.response.to.have.status(201));\nconst d=pm.response.json().data;\npm.test('Buyer account with token', () => { pm.expect(d.token).to.match(/^[a-f0-9]{64}$/); pm.expect(d.user.role).to.eql('user'); pm.expect(pm.response.text()).not.to.include('password'); });\npm.collectionVariables.set('token', d.token);\npm.collectionVariables.set('email', d.user.email);"
+    }
+  ],
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "type": "json",
+    "content": "{\n  \"first_name\": \"API\",\n  \"last_name\": \"Test\",\n  \"email\": \"api{{$timestamp}}{{$randomInt}}@example.test\",\n  \"phone\": \"+385 98 000 2201\",\n  \"password\": \"secret123\"\n}"
+  }
+}

@@ -1,180 +1,241 @@
 <?php
+// Cars. Anyone can look at them (the endpoints from the API documentation),
+// salesmen add and change their own cars, admins every car.
 class CarController extends Controller{
-    // GET index.php?route=cars&brand=BMW&max_price=30000 (filters in CarModel::FILTERS)
+    const SORTS = ['newest', 'price_asc', 'price_desc', 'mileage_asc', 'year_desc'];
+
+    // GET /api/v1/cars.json?fuel=hybrid,electric&max_price=30000&sort=price_asc
     public function index(){
-        $this->requirePermission('view_cars');
-        $filters = $_GET + ['status' => 'available']; // customers only see cars for sale, unless ?status= is given
-        $this->json((new CarModel())->all($filters));
+        $filters = $this->query([
+            'brand' => null, // null: any text
+            'body' => CarModel::BODIES,
+            'fuel' => CarModel::FUELS,
+            'gearbox' => CarModel::GEARBOXES,
+            'condition' => ['new', 'used'],
+            'status' => ['for_sale', 'available', 'reserved', 'sold', 'all'],
+            'sort' => self::SORTS,
+            'min_price' => 0, // a number: a whole number of at least this
+            'max_price' => 0,
+            'max_mileage' => 0,
+            'year_from' => 1990,
+        ]);
+        $sort = $filters['sort'] ?? 'newest';
+        $status = $filters['status'] ?? 'for_sale';
+        unset($filters['sort'], $filters['status']);
+
+        $cars = (new CarModel())->publicStock($filters, $sort, $status);
+        $this->respond([
+            'data' => array_map([$this, 'summary'], $cars),
+            'meta' => ['total' => count($cars), 'sort' => $sort, 'filters' => (object) $filters, 'status' => $status],
+        ]);
     }
 
-    // GET index.php?route=car&id=5
-    public function show(){
-        $this->requirePermission('view_cars');
-        $carModel = new CarModel();
-        $car = $carModel->find($this->id());
-        if (!$car) {
-            $this->error('Car not found', 404);
+    // GET /api/v1/cars/{slug}.json
+    public function show($slug){
+        $this->detail($this->findCar($slug));
+    }
+
+    // GET /api/v1/cars/{slug}/additions.json, the extras this car can get
+    public function additions($slug){
+        $car = $this->findCar($slug);
+        $data = $this->offeredAdditions($car['id']);
+        $this->respond(['data' => $data, 'meta' => ['total' => count($data), 'car' => $slug]]);
+    }
+
+    // GET /api/v1/cars/{slug}/finance.json?deposit_percent=30&months=36
+    public function finance($slug){
+        $car = $this->findCar($slug);
+        $query = $this->query(['months' => ['24', '36', '48', '60', '72'], 'deposit_percent' => 0]);
+        $percent = $query['deposit_percent'] ?? 20;
+        if ($percent > 50) {
+            $this->fail('invalid_query', 'Some query parameters are not valid.', 422, ['deposit_percent' => ['Use an integer from 0 to 50.']]);
         }
-        $car['images'] = $carModel->images($car['id']);
-        $car['additions'] = $carModel->additions($car['id']);
-        $this->json($car);
+        $this->respond(['data' => $this->quote((int) round($car['price']), $percent, (int) ($query['months'] ?? 60))]);
     }
 
-    // POST index.php?route=car/create
-    public function create(){
-        $this->requirePermission('manage_cars');
+    // GET /api/v1/filters.json, the values a search form can offer and how many cars for sale have each
+    public function filters(){
         $carModel = new CarModel();
-        $id = $carModel->create($this->carInput(), $_SESSION['user_id']);
-        $this->json($carModel->find($id), 201);
+        $stats = $carModel->forSaleStats();
+        $this->respond([
+            'data' => [
+                'makes' => $this->options($carModel->countForSale('brand')),
+                'body' => $this->options($carModel->countForSale('car_category'), CarModel::BODIES),
+                'fuel' => $this->options($carModel->countForSale('engine_type'), CarModel::FUELS),
+                'gearbox' => $this->options($carModel->countForSale('transmission')),
+                'condition' => $this->options($carModel->countForSale("IF(is_used, 'used', 'new')"), ['used', 'new']),
+                'price' => ['min' => $this->number($stats['min_price']), 'max' => $this->number($stats['max_price']), 'currency' => 'EUR'],
+                'production_year' => ['min' => $this->number($stats['min_year']), 'max' => $this->number($stats['max_year'])],
+                'sort' => self::SORTS,
+            ],
+            'meta' => ['cars_for_sale' => (int) $stats['cars']],
+        ]);
     }
 
-    // POST index.php?route=car/update&id=5
-    public function update(){
-        $this->requirePermission('manage_cars');
-        $car = $this->ownedCar($this->id());
+    // POST /api/v1/cars, the logged-in salesman becomes the car's salesman
+    public function create(){
+        $user = $this->requirePermission('manage_cars');
+        $carModel = new CarModel();
+        $id = $carModel->create($this->carInput(), $user['id']);
+        $this->detail($carModel->find($id), 201);
+    }
+
+    // POST /api/v1/cars/{id}/update, fields you don't send keep their value
+    public function update($id){
+        $car = $this->ownedCar($id);
         $carModel = new CarModel();
         $carModel->update($car['id'], $this->carInput($car));
-        $this->json($carModel->find($car['id']));
+        $this->detail($carModel->find($car['id']));
     }
 
-    // POST index.php?route=car/delete&id=5
-    public function delete(){
-        $this->requirePermission('manage_cars');
-        $car = $this->ownedCar($this->id());
+    // POST /api/v1/cars/{id}/delete, fails with 409 when the car has sales
+    public function delete($id){
+        $car = $this->ownedCar($id);
         $carModel = new CarModel();
         $images = $carModel->images($car['id']);
-        $carModel->delete($car['id']); // fails with 409 if the car has sales
+        $carModel->delete($car['id']);
         foreach ($images as $image) {
             @unlink($image['image_url']);
         }
-        $this->json(['message' => 'Car deleted']);
+        $this->respond(['data' => ['message' => 'Car deleted.']]);
     }
 
-    // POST index.php?route=car/image/upload&id=5 as form-data: image=<file>, is_primary=1 (optional)
-    public function uploadImage(){
-        $this->requirePermission('manage_cars');
-        $car = $this->ownedCar($this->id());
+    // POST /api/v1/cars/{id}/additions {"addition_ids": [1, 2]}, replaces the extras the car offers
+    public function setAdditions($id){
+        $car = $this->ownedCar($id);
+        $ids = $this->body()->addition_ids ?? [];
+        if (!is_array($ids)) {
+            $this->invalid('addition_ids', 'Use an array of addition IDs.');
+        }
+        (new CarModel())->setAdditions($car['id'], $ids);
+        $this->respond(['data' => $this->offeredAdditions($car['id'])]);
+    }
 
-        $file = $_FILES['image'] ?? null;
-        if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
-            $this->error("Field 'image' must be an uploaded file", 422);
-        }
-        if ($file['size'] > 5 * 1024 * 1024) {
-            $this->error('Image must be smaller than 5 MB', 422);
-        }
-        // check the real file content, not the name the user sent
-        $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-        $type = mime_content_type($file['tmp_name']);
-        if (!isset($extensions[$type])) {
-            $this->error('Image must be a jpg, png or webp', 422);
-        }
-
-        $path = 'public/uploads/' . bin2hex(random_bytes(8)) . '.' . $extensions[$type];
-        if (!move_uploaded_file($file['tmp_name'], $path)) {
-            $this->error('Could not save the image', 500);
-        }
-
+    // everything about one car, as in GET /api/v1/cars/{slug}.json
+    private function detail($car, $status = 200){
         $carModel = new CarModel();
-        // the first image of a car is always primary
-        $isPrimary = filter_var($_POST['is_primary'] ?? false, FILTER_VALIDATE_BOOLEAN) || !$carModel->images($car['id']);
-        $carModel->addImage($car['id'], $path, $isPrimary);
-        $this->json($carModel->images($car['id']), 201);
-    }
-
-    // POST index.php?route=car/image/delete&id=12 (id of the image)
-    public function deleteImage(){
-        $this->requirePermission('manage_cars');
-        $carModel = new CarModel();
-        $image = $carModel->findImage($this->id());
-        if (!$image) {
-            $this->error('Image not found', 404);
+        $data = $this->summary($car);
+        $data['images']['gallery'] = [];
+        foreach ($carModel->images($car['id']) as $image) {
+            $data['images']['gallery'][] = $this->imageUrl($image['image_url']);
         }
-        $this->ownedCar($image['car_id']);
-        $carModel->deleteImage($image['id']);
-        @unlink($image['image_url']);
-        $this->json(['message' => 'Image deleted']);
-    }
-
-    // POST index.php?route=car/additions&id=5 with {"addition_ids": [1, 2]}, replaces the car's additions
-    public function setAdditions(){
-        $this->requirePermission('manage_cars');
-        $car = $this->ownedCar($this->id());
-        $ids = (array) ($this->input()['addition_ids'] ?? []);
-        $carModel = new CarModel();
-        $carModel->setAdditions($car['id'], $ids);
-        $this->json($carModel->additions($car['id']));
-    }
-
-    // salesmen can only change their own cars, admins can change all cars
-    private function ownedCar($id){
-        $car = (new CarModel())->find($id);
-        if (!$car) {
-            $this->error('Car not found', 404);
+        foreach (['vin', 'engine', 'drivetrain', 'consumption', 'description'] as $field) {
+            if ($car[$field] !== null) { // empty fields are left out
+                $data[$field] = $car[$field];
+            }
         }
-        if ($car['salesman_id'] != $_SESSION['user_id'] && !$this->can('manage_all_cars')) {
-            $this->error('This is not your car', 403);
-        }
-        return $car;
+        $data['number_of_gears'] = (int) $car['number_of_gears'];
+        $data['previous_owners'] = (int) $car['previous_owners'];
+        $data['equipment'] = $carModel->equipment($car['id']);
+        $data['salesperson'] = $this->salesperson($car);
+        $data['additions'] = $this->offeredAdditions($car['id']);
+        $data['finance_example'] = $this->quote($data['price']['amount']);
+        $this->respond(['data' => $data], $status);
     }
 
-    // checks the request body and returns exactly the fields CarModel needs
+    private function offeredAdditions($carId){
+        return array_map([$this, 'addition'], (new CarModel())->additions($carId));
+    }
+
+    // checks ?name=value against $rules and returns the values; any problem → 422 listing every problem
+    private function query($rules){
+        $values = [];
+        $errors = [];
+        foreach ($rules as $name => $rule) {
+            if (!isset($_GET[$name])) {
+                continue;
+            }
+            $value = $_GET[$name];
+            $items = $name === 'fuel' && is_string($value) ? explode(',', $value) : [$value]; // only fuel may have several
+            if (!is_string($value) || trim($value) === '') {
+                $errors[$name] = ['Use a nonempty value.'];
+            } elseif (is_int($rule) && filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => $rule]]) === false) {
+                $errors[$name] = ['Use an integer of at least ' . $rule . '.'];
+            } elseif (is_array($rule) && array_diff($items, $rule)) {
+                $errors[$name] = ['Use ' . implode(', ', $rule) . '.'];
+            } else {
+                $values[$name] = is_int($rule) ? (int) $value : $value;
+            }
+        }
+        if ($errors) {
+            $this->fail('invalid_query', 'Some query parameters are not valid.', 422, $errors);
+        }
+        return $values;
+    }
+
+    // ['diesel' => 4, 'petrol' => 4] → [{"value": "diesel", "label": "Diesel", "count": 4}, …]
+    // in the order of $order, or A to Z like the live site (Škoda comes after Volkswagen there)
+    private function options($counts, $order = null){
+        if (!$order) {
+            ksort($counts);
+            $order = array_keys($counts);
+        }
+        $options = [];
+        foreach ($order as $value) {
+            if (isset($counts[$value])) {
+                $options[] = ['value' => $value, 'label' => $value === 'suv' ? 'SUV' : ucfirst($value), 'count' => (int) $counts[$value]];
+            }
+        }
+        return $options;
+    }
+
+    // whole euros or years, or null when there are no cars for sale
+    private function number($value){
+        return $value === null ? null : (int) round($value);
+    }
+
+    // checks the request body and returns exactly the fields CarModel needs; $existing = the car before an update
     private function carInput($existing = []){
-        $data = $this->input();
+        $data = (array) $this->body() + $existing;
         $this->requireFields($data, ['brand', 'model', 'production_year', 'mileage', 'transmission', 'is_used',
                                      'car_category', 'engine_type', 'price', 'description']);
 
-        foreach (['production_year', 'mileage', 'horsepower', 'number_of_gears', 'previous_owners', 'price'] as $field) {
-            if (isset($data[$field]) && $data[$field] !== '' && (!is_numeric($data[$field]) || !is_finite((float) $data[$field]) || $data[$field] < 0)) {
-                $this->error("Field '$field' must be a number 0 or higher", 422);
+        foreach (['production_year', 'mileage', 'horsepower', 'number_of_gears', 'previous_owners'] as $field) {
+            if (isset($data[$field]) && filter_var($data[$field], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) === false) {
+                $this->invalid($field, "Field '$field' must be a whole number 0 or higher.");
+            }
+        }
+        if (!is_numeric($data['price']) || $data['price'] < 0) {
+            $this->invalid('price', "Field 'price' must be a number 0 or higher.");
+        }
+        foreach (['transmission' => CarModel::GEARBOXES, 'engine_type' => CarModel::FUELS, 'car_category' => CarModel::BODIES] as $field => $allowed) {
+            if (!in_array($data[$field], $allowed, true)) { // only the values the API documentation knows
+                $this->invalid($field, "Field '$field' must be one of: " . implode(', ', $allowed) . '.');
+            }
+        }
+        foreach (['brand' => 50, 'model' => 50, 'description' => 65535, 'variant' => 100, 'colour' => 100,
+                  'engine' => 100, 'drivetrain' => 100, 'consumption' => 100, 'cutout_url' => 500] as $field => $max) {
+            if (isset($data[$field]) && (!is_string($data[$field]) || mb_strlen($data[$field]) > $max)) {
+                $this->invalid($field, "Field '$field' must be text of at most $max characters.");
             }
         }
         if (!empty($data['vin']) && (!is_string($data['vin']) || strlen($data['vin']) !== 17)) {
-            $this->error('VIN must be exactly 17 characters', 422);
+            $this->invalid('vin', 'The VIN must be exactly 17 characters.');
         }
-        foreach (['brand' => 50, 'model' => 50, 'transmission' => 30, 'car_category' => 50, 'engine_type' => 50, 'description' => 65535] as $field => $max) {
-            if (!is_string($data[$field]) || mb_strlen($data[$field]) > $max) {
-                $this->error("Field '$field' must be text of at most $max characters", 422);
-            }
-        }
-        foreach (['production_year', 'mileage', 'horsepower', 'number_of_gears', 'previous_owners'] as $field) {
-            if (isset($data[$field]) && $data[$field] !== '' && filter_var($data[$field], FILTER_VALIDATE_INT) === false) {
-                $this->error("Field '$field' must be an integer", 422);
+        if (!empty($data['cutout_url'])) {
+            $url = preg_match('#^https?://#i', $data['cutout_url']) && filter_var($data['cutout_url'], FILTER_VALIDATE_URL);
+            $path = preg_match('#^(?:public/uploads|images)/[a-zA-Z0-9._/-]+$#D', $data['cutout_url']) && strpos($data['cutout_url'], '..') === false;
+            if (!$url && !$path) {
+                $this->invalid('cutout_url', 'Use a web address, or a path in images/ or public/uploads/.');
             }
         }
         $isUsed = filter_var($data['is_used'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         if ($isUsed === null) {
-            $this->error("Field 'is_used' must be a boolean", 422);
+            $this->invalid('is_used', "Field 'is_used' must be true or false.");
         }
-        foreach (['variant', 'colour', 'engine', 'drivetrain', 'consumption', 'cutout_url'] as $field) {
-            if (isset($data[$field]) && (!is_string($data[$field]) || mb_strlen($data[$field]) > ($field === 'cutout_url' ? 500 : 100))) {
-                $this->error("Field '$field' is too long or is not text", 422);
-            }
-        }
-        if (!empty($data['cutout_url'])) {
-            $url = filter_var($data['cutout_url'], FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $data['cutout_url']);
-            $path = preg_match('#^(?:public/uploads|images)/[a-zA-Z0-9._/-]+$#D', $data['cutout_url']) && strpos($data['cutout_url'], '..') === false;
-            if (!$url && !$path) {
-                $this->error('Cutout must be an HTTP image URL or a path in images/ or public/uploads/', 422);
-            }
-        }
-        if (array_key_exists('equipment', $data)) {
-            if (!is_array($data['equipment']) || array_values($data['equipment']) !== $data['equipment']) {
-                $this->error('Equipment must be an array of strings', 422);
-            }
-            foreach ($data['equipment'] as $item) {
-                if (!is_string($item)) {
-                    $this->error('Equipment must be an array of strings', 422);
-                }
-            }
-            $data['equipment'] = json_encode($data['equipment'], JSON_UNESCAPED_UNICODE);
+        if (isset($data['equipment']) && (!is_array($data['equipment']) || array_filter($data['equipment'], function ($item) {
+                return !is_string($item) || trim($item) === '' || mb_strlen($item) > 100; }))) {
+            $this->invalid('equipment', 'Equipment must be a list of texts of at most 100 characters.');
         }
 
         $car = [];
         foreach (CarModel::FIELDS as $field) {
-            $value = array_key_exists($field, $data) ? $data[$field] : ($existing[$field] ?? null);
-            $car[$field] = $value === '' ? null : $value;
+            $car[$field] = ($data[$field] ?? '') === '' ? null : $data[$field];
         }
         $car['is_used'] = $isUsed ? 1 : 0;
+        if (isset($data['equipment'])) {
+            $car['equipment'] = $data['equipment'];
+        }
         return $car;
     }
 }

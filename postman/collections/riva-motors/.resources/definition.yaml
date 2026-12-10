@@ -1,10 +1,12 @@
 {
   "$kind": "collection",
   "name": "Riva Motors v1 API",
-  "description": "Public contract checks. Run against an isolated backend. Checkout uses simulated cards and never persists a sale.",
+  "description": "Public contract checks. Run against a test database: checkout registers a new buyer account, pays with a simulated card and saves the sale, which reserves the car.",
   "variables": {
     "base_url": "http://localhost:8000",
-    "car_slug": "volkswagen-golf-2022"
+    "car_slug": "volkswagen-golf-2022",
+    "token": "",
+    "email": ""
   },
   "auth": {
     "type": "noauth"

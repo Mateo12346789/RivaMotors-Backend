@@ -6,14 +6,15 @@
   "scripts": [
     {
       "type": "afterResponse",
-      "code": "pm.test('HTTP 201', () => pm.response.to.have.status(201));\nconst b=pm.response.json().data;\npm.test('Simulated sale', () => { pm.expect(b.status).to.eql('requested'); pm.expect(b.payment_status).to.eql('paid'); pm.expect(b.stored).to.eql(false); pm.expect(b.total_price).to.eql(b.base_car_price+b.additions.reduce((n,a)=>n+a.price_at_purchase,0)); });\npm.test('Card data restricted', () => { pm.expect(b.card).to.eql({brand:'visa',last4:'4242'}); pm.expect(pm.response.text()).not.to.include('4242 4242'); pm.expect(pm.response.text()).not.to.include('cvc'); });\npm.test('Location header', () => pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/sales/'+b.id));"
+      "code": "pm.test('HTTP 201', () => pm.response.to.have.status(201));\nconst b=pm.response.json().data;\npm.test('Saved sale for the logged-in buyer', () => { pm.expect(b.status).to.eql('requested'); pm.expect(b.payment_status).to.eql('paid'); pm.expect(b.stored).to.eql(true); pm.expect(b.buyer.email).to.eql(pm.collectionVariables.get('email')); pm.expect(b.car.status).to.eql('reserved'); pm.expect(b.total_price).to.eql(b.base_car_price+b.additions.reduce((n,a)=>n+a.price_at_purchase,0)); });\npm.test('Card data restricted', () => { pm.expect(b.card).to.eql({brand:'visa',last4:'4242'}); pm.expect(pm.response.text()).not.to.include('4242 4242'); pm.expect(pm.response.text()).not.to.include('cvc'); });\npm.test('Location header', () => pm.expect(pm.response.headers.get('Location')).to.include('/api/v1/sales/'+b.id));"
     }
   ],
   "headers": {
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Authorization": "Bearer {{token}}"
   },
   "body": {
     "type": "json",
-    "content": "{\n  \"car\": \"{{car_slug}}\",\n  \"buyer\": {\n    \"first_name\": \"API\",\n    \"last_name\": \"Test\",\n    \"email\": \"api@example.test\",\n    \"phone\": \"+385 98 000 2201\"\n  },\n  \"payment\": {\n    \"card_number\": \"4242 4242 4242 4242\",\n    \"exp_month\": 12,\n    \"exp_year\": 2099,\n    \"cvc\": \"123\"\n  }\n}"
+    "content": "{\n  \"car\": \"{{car_slug}}\",\n  \"payment\": {\n    \"card_number\": \"4242 4242 4242 4242\",\n    \"exp_month\": 12,\n    \"exp_year\": 2099,\n    \"cvc\": \"123\"\n  }\n}"
   }
 }

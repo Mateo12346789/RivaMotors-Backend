@@ -2,7 +2,7 @@
   "$kind": "http-request",
   "method": "POST",
   "url": "{{base_url}}/api/v1/sales",
-  "order": 9000,
+  "order": 7500,
   "scripts": [
     {
       "type": "afterResponse",
@@ -10,10 +10,11 @@
     }
   ],
   "headers": {
-    "Content-Type": "application/json"
+    "Content-Type": "application/json",
+    "Authorization": "Bearer {{token}}"
   },
   "body": {
     "type": "json",
-    "content": "{\n  \"car\": \"{{car_slug}}\",\n  \"buyer\": {\n    \"first_name\": \"API\",\n    \"last_name\": \"Test\",\n    \"email\": \"api@example.test\",\n    \"phone\": \"+385 98 000 2201\"\n  },\n  \"payment\": {\n    \"card_number\": \"4000 0000 0000 0002\",\n    \"exp_month\": 12,\n    \"exp_year\": 2099,\n    \"cvc\": \"123\"\n  }\n}"
+    "content": "{\n  \"car\": \"{{car_slug}}\",\n  \"payment\": {\n    \"card_number\": \"4000 0000 0000 0002\",\n    \"exp_month\": 12,\n    \"exp_year\": 2099,\n    \"cvc\": \"123\"\n  }\n}"
   }
 }

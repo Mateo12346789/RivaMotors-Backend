@@ -1,0 +1,19 @@
+{
+  "$kind": "http-request",
+  "method": "POST",
+  "url": "{{base_url}}/api/v1/sales",
+  "order": 7300,
+  "scripts": [
+    {
+      "type": "afterResponse",
+      "code": "pm.test('HTTP 401', () => pm.response.to.have.status(401));\npm.test('Login required', () => pm.expect(pm.response.json().error.code).to.eql('unauthenticated'));"
+    }
+  ],
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "body": {
+    "type": "json",
+    "content": "{\n  \"car\": \"{{car_slug}}\",\n  \"payment\": {\n    \"card_number\": \"4242 4242 4242 4242\",\n    \"exp_month\": 12,\n    \"exp_year\": 2099,\n    \"cvc\": \"123\"\n  }\n}"
+  }
+}

@@ -1,25 +1,26 @@
 <?php
+// A buyer's saved cars (manage_favorites). Cars are named by their slug, like everywhere in the API.
 class FavoriteController extends Controller{
-    // GET index.php?route=favorites
+    // GET /api/v1/favorites.json
     public function index(){
-        $this->requirePermission('manage_favorites');
-        $this->json((new FavoriteModel())->all($_SESSION['user_id']));
+        $user = $this->requirePermission('manage_favorites');
+        $cars = (new FavoriteModel())->all($user['id']);
+        $this->respond(['data' => array_map([$this, 'summary'], $cars), 'meta' => ['total' => count($cars)]]);
     }
 
-    // POST index.php?route=favorite/add&id=5 (id of the car)
-    public function add(){
-        $this->requirePermission('manage_favorites');
-        if (!(new CarModel())->find($this->id())) {
-            $this->error('Car not found', 404);
-        }
-        (new FavoriteModel())->add($_SESSION['user_id'], $this->id());
-        $this->json(['message' => 'Car added to favorites'], 201);
+    // POST /api/v1/favorites/{slug}, saving the same car twice does nothing
+    public function add($slug){
+        $user = $this->requirePermission('manage_favorites');
+        $car = $this->findCar($slug);
+        (new FavoriteModel())->add($user['id'], $car['id']);
+        $this->respond(['data' => ['message' => 'Car added to favorites.']], 201);
     }
 
-    // POST index.php?route=favorite/remove&id=5 (id of the car)
-    public function remove(){
-        $this->requirePermission('manage_favorites');
-        (new FavoriteModel())->remove($_SESSION['user_id'], $this->id());
-        $this->json(['message' => 'Car removed from favorites']);
+    // POST /api/v1/favorites/{slug}/delete
+    public function remove($slug){
+        $user = $this->requirePermission('manage_favorites');
+        $car = $this->findCar($slug);
+        (new FavoriteModel())->remove($user['id'], $car['id']);
+        $this->respond(['data' => ['message' => 'Car removed from favorites.']]);
     }
 }
