@@ -1,19 +1,7 @@
 Options -Indexes
-
-# MAMP runs PHP through FastCGI, which drops the "Authorization: Bearer <token>" header; this passes it on
-SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
-
-# with mod_rewrite every URL that is not a real file goes to index.php, like in our course project:
-# /BackendTeam/api/v1/cars.json works. MAMP has mod_rewrite off here; then use /BackendTeam/index.php/api/v1/cars.json
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(?:app|doc|migrations|postman)(?:/|$) - [F,L]
-    RewriteRule (^|/)\. - [F,L]
-    RewriteRule ^(?:script\.sql|router\.php)$ - [F,L]
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteRule ^ index.php [QSA,L]
+    RewriteRule ^public/ - [L]
+    RewriteRule ^$ public/ [L]
+    RewriteRule ^(.*)$ public/$1 [L]
 </IfModule>
-
-<FilesMatch "\.(?:ini|sql|sh|py|log)$">
-    Require all denied
-</FilesMatch>

@@ -1,20 +1,20 @@
 {
-  "$kind": "collection",
-  "name": "Riva Motors v1 API",
-  "description": "Public contract checks. Run against a test database: checkout registers a new buyer account, pays with a simulated card and saves the sale, which reserves the car.",
-  "variables": {
-    "base_url": "http://localhost:8000",
-    "car_slug": "volkswagen-golf-2022",
-    "token": "",
-    "email": ""
-  },
-  "auth": {
-    "type": "noauth"
-  },
-  "scripts": [
-    {
-      "type": "http:afterResponse",
-      "code": "pm.test('JSON response', () => pm.response.to.be.json);\npm.test('Public CORS', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql('*'));\npm.test('No session cookie', () => pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false));"
-    }
-  ]
+    "$kind": "collection",
+    "name": "Riva Motors v1 API",
+    "description": "Public contract checks. Use a disposable test database: public checkout saves buyer details and a sale, and reserves the car. Staff/account extensions require separate authentication.",
+    "variables": {
+        "base_url": "http://localhost:8000",
+        "car_slug": "volkswagen-golf-2022",
+        "token": "",
+        "email": ""
+    },
+    "auth": {
+        "type": "noauth"
+    },
+    "scripts": [
+        {
+            "type": "http:afterResponse",
+            "code": "pm.test('JSON response', () => pm.response.to.be.json);\npm.test('Public CORS', () => pm.expect(pm.response.headers.get('Access-Control-Allow-Origin')).to.eql('*'));\npm.test('No session cookie', () => pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false));"
+        }
+    ]
 }
