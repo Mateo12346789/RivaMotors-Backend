@@ -20,10 +20,12 @@ Artisan::command('dealership:admin {email} {--name=Administrator}', function () 
         return 1;
     }
     $this->call('db:seed', ['--class' => 'PermissionsSeeder', '--force' => true]);
+    // "Petra Kovač" becomes first name Petra, last name Kovač
+    [$first, $last] = array_pad(explode(' ', trim($this->option('name')), 2), 2, '');
     User::create([
         'role_id' => Role::where('name', 'admin')->firstOrFail()->id,
-        'first_name' => $this->option('name'),
-        'last_name' => '',
+        'first_name' => $first,
+        'last_name' => $last,
         'email' => $email,
         'password_hash' => password_hash($password, PASSWORD_DEFAULT),
     ]);

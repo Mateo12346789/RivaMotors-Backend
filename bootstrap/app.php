@@ -19,6 +19,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(\App\Http\Middleware\CommunicationLog::class);
+        // Behind a proxy (the frontend in Docker), the visitor's own address comes from X-Forwarded-For,
+        // so the login limit counts each visitor. Set TRUSTED_PROXIES only when the API can be reached
+        // through that proxy alone: anyone else could make up the header.
+        if ($proxies = env('TRUSTED_PROXIES')) {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // every error under /api is JSON in the format of the API documentation: {"error": {"code", "message"}}

@@ -43,8 +43,8 @@ class SaleRepository {
 
     // saves a paid sale and reserves the car, all or nothing (one transaction).
     // Returns the new sale's id, or false when someone else reserved the car a moment ago.
-    public function create($car, $buyer, $additions, $paymentReference){
-        return DB::transaction(function () use ($car, $buyer, $additions, $paymentReference) {
+    public function create($car, $buyer, $additions, $paymentReference, $buyerId = null){
+        return DB::transaction(function () use ($car, $buyer, $additions, $paymentReference, $buyerId) {
             // lockForUpdate: a second checkout for the same car waits here until this one is finished
             $current = Car::whereKey($car['id'])->lockForUpdate()->first();
             if (!$current || $current->status !== 'available') {
@@ -74,7 +74,7 @@ class SaleRepository {
             $total = $basePrice + $selected->sum(fn($addition) => (int) round($addition->price));
             $sale = Sale::create([
                 'car_id' => $current->id,
-                'buyer_id' => null, // checkout needs no account: the buyer's details are kept on the sale
+                'buyer_id' => $buyerId, // null without an account: the buyer's details are kept on the sale
                 'customer_first_name' => $buyer['first_name'],
                 'customer_last_name' => $buyer['last_name'],
                 'customer_email' => $buyer['email'],

@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 
-use App\Repositories\{CarRepository, SaleRepository};
+use App\Repositories\{CarRepository, SaleRepository, UserRepository};
 use stdClass;
 
 // Sales. Anyone can buy without an account (checkout, from the API documentation); the buyer's details
@@ -41,7 +41,10 @@ class SaleController extends Controller{
         // 5. save the sale; false when another buyer reserved the car a moment ago
         $additions = array_map(function ($id) use ($offered) { return $offered[$id]; }, $ids);
         $saleRepository = new SaleRepository();
-        $saleId = $saleRepository->create($car, (array) $data->buyer, $additions, 'pi_' . bin2hex(random_bytes(10)));
+        // a customer who is logged in gets the sale on their account, so it is in their sales.json
+        $account = request()->user('sanctum');
+        $buyerId = $account && $this->can((new UserRepository())->publicUser($account), 'buy_cars') ? $account->id : null;
+        $saleId = $saleRepository->create($car, (array) $data->buyer, $additions, 'pi_' . bin2hex(random_bytes(10)), $buyerId);
         if (!$saleId) {
             $this->fail('car_unavailable', 'This car is already reserved by another customer.', 409);
         }

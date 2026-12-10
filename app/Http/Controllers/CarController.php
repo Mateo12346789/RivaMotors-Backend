@@ -1,6 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Repositories\CarRepository;
 
 // Cars. Anyone can look at them (the endpoints from the API documentation),
@@ -76,11 +77,21 @@ class CarController extends Controller{
         ]);
     }
 
-    // POST /api/v1/cars, the logged-in salesman becomes the car's salesman
+    // POST /api/v1/cars, the logged-in salesman becomes the car's salesman;
+    // an admin can give the car to a member of the sales team with "salesman_id"
     public function create(){
         $user = $this->requirePermission('manage_cars');
+        $salesmanId = $user['id'];
+        $chosen = $this->body()->salesman_id ?? null;
+        if ($chosen !== null && $chosen !== '' && $this->can($user, 'manage_all_cars')) {
+            $person = User::with('role')->find(filter_var($chosen, FILTER_VALIDATE_INT) ?: 0);
+            if (!$person || !$this->can(['role' => $person->role->name], 'manage_cars')) {
+                $this->invalid('salesman_id', 'Choose a member of the sales team.');
+            }
+            $salesmanId = $person->id;
+        }
         $carRepository = new CarRepository();
-        $id = $carRepository->create($this->carInput(), $user['id']);
+        $id = $carRepository->create($this->carInput(), $salesmanId);
         $this->detail($carRepository->find($id), 201);
     }
 
@@ -111,7 +122,8 @@ class CarController extends Controller{
         if (!is_array($ids)) {
             $this->invalid('addition_ids', 'Use an array of addition IDs.');
         }
-        validator(['addition_ids'=>$ids], ['addition_ids'=>'array','addition_ids.*'=>'integer|min:1|distinct'])->validate();
+        // every id must be an extra that exists, or the car would silently lose its extras
+        validator(['addition_ids'=>$ids], ['addition_ids'=>'array','addition_ids.*'=>'integer|min:1|distinct|exists:Additions,id'])->validate();
         (new CarRepository())->setAdditions($car['id'], $ids);
         $this->respond(['data' => $this->offeredAdditions($car['id'])]);
     }
