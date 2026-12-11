@@ -2,7 +2,7 @@
 // Every API address. Laravel adds /api in front, so 'v1/cars.json' is /api/v1/cars.json.
 // {slug} is a car's slug (volkswagen-golf-2022), {id} a number, {order} a sale number (RM-2026-00014).
 use App\Http\Controllers\{AdditionController, AuthController, BackofficeController, CarController,
-    CarImageController, Controller, FavoriteController, SaleController, UserController};
+    CarImageController, Controller, FavoriteController, LogController, SaleController, UserController};
 use Illuminate\Support\Facades\Route;
 
 // anyone: the endpoints from the frontend team's API documentation
@@ -49,3 +49,4 @@ Route::get('v1/users.json', [UserController::class, 'index']);
 Route::post('v1/users', [UserController::class, 'create']);
 Route::post('v1/users/{id}/role', [UserController::class, 'changeRole']);
 Route::post('v1/users/{id}/delete', [UserController::class, 'delete']);
+Route::get('v1/logs.json', [LogController::class, 'index']); // the API communication log

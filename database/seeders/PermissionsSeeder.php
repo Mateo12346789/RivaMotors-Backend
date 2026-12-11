@@ -11,7 +11,7 @@ class PermissionsSeeder extends Seeder {
         'guest' => ['view_cars'],
         'user' => ['view_cars', 'manage_favorites', 'buy_cars'],
         'salesman' => ['view_cars', 'manage_cars'],
-        'admin' => ['view_cars', 'manage_favorites', 'buy_cars', 'manage_cars', 'manage_all_cars', 'manage_additions', 'manage_users'],
+        'admin' => ['view_cars', 'manage_favorites', 'buy_cars', 'manage_cars', 'manage_all_cars', 'manage_additions', 'manage_users', 'view_logs'],
     ];
 
     public function run(): void {

@@ -61,5 +61,5 @@ Then open http://localhost:8000/api/v1/index.json and http://localhost:8000/api-
 - **Checkout needs no account:** the buyer's details are sent with `POST /api/v1/sales` and saved with the sale, as the API documentation says. When a customer is logged in (Bearer token), the sale is also linked to their account and shows in their `sales.json`.
 - **Adding a car:** the car belongs to the salesman who adds it. An admin can give it to a member of the sales team with `"salesman_id"`.
 - **Links in answers** (car pages, sample photos, `self`) point to the frontend's live site, as the API documentation says. Change it with `PUBLIC_LINK_BASE_URL` in `.env`. Uploaded photos are served by this backend (`APP_URL`).
-- **Logs:** `storage/logs/communication-YYYY-MM-DD.log` has one line per API request (no bodies, passwords, tokens or card data), kept 14 days. Errors go to `storage/logs/laravel.log`.
+- **Logs:** `storage/logs/communication-YYYY-MM-DD.log` has one line per API request (no bodies, passwords, tokens or card data), kept 14 days. Admins read it through `GET /api/v1/logs.json` (permission `view_logs`; filter with `date`, `status` such as `4xx`, `method` and `limit`). Errors go to `storage/logs/laravel.log`.
 - **Tests** run on an in-memory SQLite database and never touch MySQL.

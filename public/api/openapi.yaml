@@ -6856,6 +6856,196 @@
                     }
                 ]
             }
+        },
+        "/api/v1/logs.json": {
+            "get": {
+                "operationId": "LogController_index",
+                "summary": "The API communication log (admins)",
+                "description": "One day's API requests, newest first, from storage/logs/communication-YYYY-MM-DD.log. Needs the view_logs permission (admins).",
+                "tags": [
+                    "Log"
+                ],
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "date",
+                        "in": "query",
+                        "required": false,
+                        "description": "A day that has a log, YYYY-MM-DD. Default: the newest.",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "2xx, 3xx, 4xx, 5xx or one status code.",
+                        "schema": {
+                            "type": "string",
+                            "example": "4xx"
+                        }
+                    },
+                    {
+                        "name": "method",
+                        "in": "query",
+                        "required": false,
+                        "description": "GET, POST, PUT, PATCH or DELETE.",
+                        "schema": {
+                            "type": "string",
+                            "example": "POST"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "How many to return, 1 to 500.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 500,
+                            "default": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/LogEntry"
+                                            }
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "date": {
+                                                    "type": "string",
+                                                    "format": "date"
+                                                },
+                                                "dates": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string",
+                                                        "format": "date"
+                                                    },
+                                                    "description": "Days that have a log, newest first."
+                                                },
+                                                "matching": {
+                                                    "type": "integer",
+                                                    "description": "Requests that match the filters."
+                                                },
+                                                "limit": {
+                                                    "type": "integer"
+                                                },
+                                                "summary": {
+                                                    "type": "object",
+                                                    "description": "The whole day, before filters.",
+                                                    "properties": {
+                                                        "total": {
+                                                            "type": "integer"
+                                                        },
+                                                        "2xx": {
+                                                            "type": "integer"
+                                                        },
+                                                        "3xx": {
+                                                            "type": "integer"
+                                                        },
+                                                        "4xx": {
+                                                            "type": "integer"
+                                                        },
+                                                        "5xx": {
+                                                            "type": "integer"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data",
+                                        "meta"
+                                    ]
+                                }
+                            }
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "description": "Correlation ID used in communication logs.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Login required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "description": "Correlation ID used in communication logs.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Permission denied",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "description": "Correlation ID used in communication logs.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid request",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "X-Request-ID": {
+                                "description": "Correlation ID used in communication logs.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -7581,6 +7771,51 @@
                         "maxLength": 30
                     }
                 }
+            },
+            "LogEntry": {
+                "type": "object",
+                "description": "One API request from the communication log. Bodies, tokens and payment data are never logged.",
+                "properties": {
+                    "time": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "request_id": {
+                        "type": "string",
+                        "description": "The X-Request-ID the answer carried."
+                    },
+                    "method": {
+                        "type": "string",
+                        "example": "POST"
+                    },
+                    "route": {
+                        "type": "string",
+                        "example": "api/v1/sales",
+                        "description": "The route pattern, or unmatched."
+                    },
+                    "status": {
+                        "type": "integer",
+                        "example": 402
+                    },
+                    "duration_ms": {
+                        "type": "number",
+                        "example": 1.05
+                    },
+                    "actor_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The logged-in user, or null."
+                    }
+                },
+                "required": [
+                    "time",
+                    "request_id",
+                    "method",
+                    "route",
+                    "status",
+                    "duration_ms",
+                    "actor_id"
+                ]
             }
         }
     }

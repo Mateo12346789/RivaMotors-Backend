@@ -56,5 +56,23 @@ class DealershipTest extends TestCase {
     foreach(\Illuminate\Support\Facades\Route::getRoutes() as $route){if(str_starts_with($route->uri(),'api/'))foreach(array_diff($route->methods(),['HEAD']) as $method)$this->assertArrayHasKey(strtolower($method),$spec['paths']['/'.$route->uri()]);}
     $this->get('/api-docs')->assertOk();
  }
-}
 
+ public function test_admin_reads_the_communication_log(){
+    $file=storage_path('logs/communication-2000-01-01.log');
+    $line=fn($method,$route,$status)=>json_encode(['message'=>'api_request','context'=>['request_id'=>uniqid(),'method'=>$method,'route'=>$route,'status'=>$status,'duration_ms'=>1.5,'actor_id'=>null],'datetime'=>'2000-01-01T10:00:00+00:00']);
+    file_put_contents($file,$line('GET','api/v1/cars.json',200)."\nnot a request\n".$line('POST','api/v1/sales',402)."\n");
+    try{
+       $this->getJson('/api/v1/logs.json')->assertUnauthorized();
+       $this->withToken($this->user()->createToken('t')->plainTextToken)->getJson('/api/v1/logs.json')->assertForbidden();
+       $this->app['auth']->forgetGuards();
+       $admin=$this->user('admin')->createToken('t')->plainTextToken;
+       $this->withToken($admin)->getJson('/api/v1/logs.json?date=2000-01-01')->assertOk()->assertJsonPath('meta.summary.total',2)->assertJsonPath('meta.summary.4xx',1)->assertJsonPath('data.0.status',402)->assertJsonPath('data.1.route','api/v1/cars.json');
+       $this->withToken($admin)->getJson('/api/v1/logs.json?date=2000-01-01&status=2xx')->assertOk()->assertJsonPath('meta.matching',1)->assertJsonPath('data.0.method','GET');
+       $this->withToken($admin)->getJson('/api/v1/logs.json?date=2000-01-01&method=post&limit=1')->assertOk()->assertJsonPath('data.0.status',402);
+       $this->withToken($admin)->getJson('/api/v1/logs.json?date=2000-01-01&status=404')->assertOk()->assertJsonPath('meta.matching',0);
+       $this->withToken($admin)->getJson('/api/v1/logs.json?date=../../.env')->assertStatus(422);
+       $this->withToken($admin)->getJson('/api/v1/logs.json?limit=0')->assertStatus(422);
+       $this->withToken($admin)->getJson('/api/v1/logs.json?status=abc')->assertStatus(422);
+    } finally { @unlink($file); }
+ }
+}
